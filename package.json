@@ -1,0 +1,44 @@
+{
+  "name": "riskope",
+  "version": "1.0.0",
+  "description": "Private, in-browser portfolio & ETF risk lab: backtests, efficient frontier, Hierarchical Risk Parity and ML market-regime detection.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "data": "tsx scripts/fetch-data.ts"
+  },
+  "keywords": [
+    "portfolio",
+    "etf",
+    "backtest",
+    "risk",
+    "efficient-frontier",
+    "hierarchical-risk-parity",
+    "machine-learning",
+    "fintech"
+  ],
+  "dependencies": {
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
