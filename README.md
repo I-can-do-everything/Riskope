@@ -45,6 +45,7 @@ portfolio never leaves your browser, and you can host your own copy for free in 
 | **Correlation** | Diverging heatmap (optionally in cluster order), diversification ratio, effective number of holdings, and effective number of risk bets. |
 | **Data** | A bundled snapshot of 47 popular ETFs, stocks and crypto, with daily adjusted closes back to 2003, works offline. **Any other Yahoo Finance ticker** loads live through a tiny serverless function. You can also upload your own CSV. |
 | **Shareable** | The whole portfolio and its settings live in the URL hash, so you can send a link. |
+| **Export** | Download the daily account value, growth of the portfolio and benchmark, and both drawdowns as CSV for your own spreadsheets. |
 
 <table>
 <tr>

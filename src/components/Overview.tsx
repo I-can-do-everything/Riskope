@@ -5,6 +5,8 @@ import { calendarReturns, drawdowns, rollingCagr } from '../core/metrics';
 import { dayToISO } from '../core/series';
 import { compactMoney, downsample, money, num, pct, signedPct } from '../lib/format';
 import { Card, Kpi, Legend, SERIES, TooltipBox } from './ui';
+import { Download } from 'lucide-react';
+import { downloadText, resultsCsv } from '../lib/export';
 
 const P = SERIES[0];
 const B = SERIES[1];
@@ -67,6 +69,13 @@ export function Overview({ a, initial, monthly }: { a: Analysis; initial: number
             <label className="flex items-center gap-1 text-xs text-ink-2">
               <input type="checkbox" checked={log} onChange={(e) => setLog(e.target.checked)} /> Log
             </label>
+            <button
+              onClick={() => downloadText(`riskope-${a.symbols.join('-').slice(0, 60)}.csv`, resultsCsv(a, initial))}
+              className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs text-ink-2 hover:text-ink"
+              title="Download daily values, growth and drawdowns as CSV"
+            >
+              <Download size={12} /> CSV
+            </button>
           </div>
         }
       >
