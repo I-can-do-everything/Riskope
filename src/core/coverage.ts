@@ -5,7 +5,7 @@
  * period quietly unless they are spelled out. This module spells them out.
  */
 import { dayToISO, type PriceSeries } from './series';
-import { majorCurrency } from './fx';
+import { majorCurrency, type RateSpike } from './fx';
 
 export type DataSource = 'bundled' | 'live' | 'upload';
 
@@ -16,7 +16,7 @@ export interface SeriesInfo {
   /** Yahoo instrument type when known: EQUITY, ETF, INDEX, CRYPTOCURRENCY, MUTUALFUND. */
   type?: string;
   /** Set when the prices were converted into the base currency. */
-  fx?: { to: string; rateStarts: number | null; dropped: number; rateGaps?: { from: number; to: number }[] };
+  fx?: { to: string; rateStarts: number | null; dropped: number; rateGaps?: { from: number; to: number }[]; rateSpikes?: RateSpike[] };
 }
 
 export interface AssetCoverage {
@@ -219,6 +219,25 @@ export function describeCoverage(series: PriceSeries[], info: Record<string, Ser
       level: 'info',
       title: `Converted into ${to}`,
       text: `${list(converted.map((a) => `${a.symbol} (${a.currency})`))} ${converted.length === 1 ? 'is' : 'are'} converted into ${to} with Yahoo Finance's daily exchange rate, so the returns include currency moves, as they would for an investor who spends ${to}.`,
+      symbols: [],
+    });
+  }
+
+  // bad one-day exchange-rate fixings that convertSeries left out, inside the analysed period
+  const spikeKey = (x: RateSpike) => `${x.code ?? ''}:${x.day}`;
+  const spikes = new Map<string, RateSpike>();
+  for (const a of assets) for (const x of info[a.symbol]?.fx?.rateSpikes ?? []) if (x.day >= start && x.day <= end) spikes.set(spikeKey(x), x);
+  if (spikes.size) {
+    const all = [...spikes.values()].sort((a, b) => a.day - b.day);
+    const worst = all.reduce((m, x) => (Math.abs(x.move) > Math.abs(m.move) ? x : m));
+    const codes = [...new Set(all.map((x) => x.code).filter(Boolean))] as string[];
+    const pctMove = `${worst.move > 0 ? '+' : ''}${(worst.move * 100).toFixed(1)}%`;
+    issues.push({
+      level: 'info',
+      title: `${all.length} bad exchange-rate ${all.length === 1 ? 'fixing was' : 'fixings were'} left out`,
+      text:
+        `Yahoo Finance's daily ${codes.length ? list(codes) : ''} rate against the dollar has ${all.length === 1 ? 'a day' : `${all.length} days`} in this period that ${all.length === 1 ? 'jumps' : 'jump'} and ${all.length === 1 ? 'returns' : 'return'} the next day, which the currency did not do; the largest is ${pctMove} on ${dayToISO(worst.day)}. ` +
+        `Riskope ignores ${all.length === 1 ? 'that fixing' : 'those fixings'} and prices ${all.length === 1 ? 'the day' : 'those days'} with the previous rate, so ${all.length === 1 ? 'it does not turn into an extreme day' : 'they do not turn into extreme days'} in your results.`,
       symbols: [],
     });
   }

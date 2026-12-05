@@ -72,7 +72,7 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     info[sym] = { ...meta, currency: cur };
     if (majorCurrency(cur).code === base && majorCurrency(cur).per === 1) return raw;
     const conv = convertSeries(raw, cur, base, extras.fx ?? {});
-    if (majorCurrency(cur).code !== base) info[sym].fx = { to: base, rateStarts: conv.rateStarts, dropped: conv.dropped, rateGaps: conv.rateGaps };
+    if (majorCurrency(cur).code !== base) info[sym].fx = { to: base, rateStarts: conv.rateStarts, dropped: conv.dropped, rateGaps: conv.rateGaps, rateSpikes: conv.rateSpikes };
     if (conv.series.d.length < 2) throw new Error(`${sym} has no prices on days with a ${majorCurrency(cur).code} to ${base} exchange rate, so it cannot be shown in ${base}.`);
     return conv.series;
   });

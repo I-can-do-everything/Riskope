@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { convertSeries, latestUsdPer, majorCurrency, FX_MAX_STALE_DAYS } from './fx';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cleanRateSeries, convertSeries, latestUsdPer, majorCurrency, FX_MAX_STALE_DAYS } from './fx';
 import { describeCoverage, GAP_DAYS } from './coverage';
-import { alignSeries, type PriceSeries } from './series';
+import { alignSeries, dayToISO, type PriceSeries } from './series';
 
 const series = (symbol: string, d: number[], c: number[] | number = 100): PriceSeries => ({ symbol, name: symbol, d, c: Array.isArray(c) ? c : d.map(() => c) });
 const range = (a: number, b: number, step = 1) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
@@ -89,5 +91,55 @@ describe('exchange-rate holes', () => {
     const info = { SPY: { source: 'bundled' as const, currency: 'USD', fx: { to: 'EUR', rateStarts: null, dropped: conv.dropped, rateGaps: conv.rateGaps } } };
     const c = describeCoverage([conv.series], info, -Infinity, Infinity, conv.series.d.length);
     expect(c.issues.find((i) => /Missing stretches/.test(i.title))!.text).toMatch(/no EUR exchange rate/);
+  });
+});
+
+describe('bad exchange-rate fixings', () => {
+  // a calm rate with small daily wiggles, then one fixing 16% off that returns the next day
+  const days = range(0, 200);
+  const calm = days.map((d) => 1.3 * (1 + 0.003 * Math.sin(d * 1.7)));
+
+  it('drops a one-day spike that reverses and keeps a real jump that does not', () => {
+    const spiked = [...calm];
+    spiked[100] = calm[100] * 1.16;
+    const jumped = calm.map((v, i) => (i >= 150 ? v * 1.18 : v)); // like the franc in January 2015
+    const both = spiked.map((v, i) => (i >= 150 ? jumped[i] : v));
+    const { series: clean, spikes } = cleanRateSeries(series('EURUSD=X', days, both));
+    expect(spikes.map((x) => x.day)).toEqual([100]);
+    expect(spikes[0].move).toBeCloseTo(0.16, 2);
+    expect(clean.d).not.toContain(100);
+    expect(clean.d.length).toBe(days.length - 1);
+  });
+
+  it('keeps large moves in a volatile stretch, where they are not out of line', () => {
+    const wild = days.map((d) => 1.3 * Math.exp(0.035 * Math.sin(d * 2.1)));
+    expect(cleanRateSeries(series('AUDUSD=X', days, wild)).spikes).toEqual([]);
+  });
+
+  it('prices the bad day with the previous rate and reports it in the coverage notes', () => {
+    const spiked = [...calm];
+    spiked[100] = calm[100] * 1.16;
+    const rate = series('EURUSD=X', days, spiked);
+    const conv = convertSeries(series('SHY', days, 100), 'USD', 'EUR', { EUR: rate });
+    const r = conv.series.c.slice(1).map((v, i) => v / conv.series.c[i] - 1);
+    expect(Math.max(...r.map(Math.abs))).toBeLessThan(0.02);
+    expect(conv.rateSpikes).toEqual([{ day: 100, move: expect.closeTo(0.16, 2), code: 'EUR' }]);
+    const info = { SHY: { source: 'bundled' as const, currency: 'USD', fx: { to: 'EUR', rateStarts: null, dropped: conv.dropped, rateSpikes: conv.rateSpikes } } };
+    const c = describeCoverage([conv.series], info, -Infinity, Infinity, conv.series.d.length);
+    const note = c.issues.find((i) => /exchange-rate fixing/.test(i.title))!;
+    expect(note.text).toMatch(/EUR rate .* \+16\.\d% on 1970-04-11/);
+  });
+
+  it('the bundled rate files contain no one-day spikes that reverse', () => {
+    for (const code of ['EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD']) {
+      const s = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'public', 'data', 'fx', `${code}.json`), 'utf8')) as PriceSeries;
+      expect(cleanRateSeries(s).spikes, code).toEqual([]);
+      // independent of the cleaner's local-volatility test: no 5% day that gives back 70-140% of it the next day
+      for (let i = 1; i + 1 < s.c.length; i++) {
+        const a = Math.log(s.c[i] / s.c[i - 1]);
+        const b = Math.log(s.c[i + 1] / s.c[i]);
+        if (Math.abs(a) > 0.05 && -b / a > 0.7) expect(-b / a, `${code} ${dayToISO(s.d[i])}`).toBeGreaterThan(1.4);
+      }
+    }
   });
 });

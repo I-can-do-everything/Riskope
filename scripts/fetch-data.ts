@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetchYahooHistory } from '../server/yahoo';
+import { cleanRateSeries } from '../src/core/fx';
 import { checkSnapshot, validateSeries, type PreviousEntry } from './snapshot';
 
 const UNIVERSE: { s: string; n: string; k: string }[] = [
@@ -120,7 +121,13 @@ for (const u of [...UNIVERSE, ...fxUniverse]) {
     try {
       const h = await fetchYahooHistory(u.s);
       const keep = h.d.map((day, i) => [day, h.c[i]] as const).filter(([day]) => day >= START_DAY);
-      const data = { symbol: u.s, name: u.n, currency: h.currency, d: keep.map((x) => x[0]), c: keep.map((x) => x[1]) };
+      let data = { symbol: u.s, name: u.n, currency: h.currency, d: keep.map((x) => x[0]), c: keep.map((x) => x[1]) };
+      if (u.k === 'FX') {
+        // Yahoo's FX history has bad one-day fixings that jump and return; leave them out of the snapshot
+        const { series, spikes } = cleanRateSeries(data);
+        if (spikes.length) console.log(`  ${u.s}: left out ${spikes.length} one-day spike${spikes.length === 1 ? '' : 's'} (${spikes.map((x) => new Date(x.day * 86400000).toISOString().slice(0, 10)).join(', ')})`);
+        data = { ...data, d: series.d, c: series.c };
+      }
       const problems = validateSeries(data, TODAY, u.k === 'FX' ? fxPrev.get(u.s) : previous(u.s, prevIndex));
       results.set(u.s, problems);
       if (!problems.length) fresh.set(u.s, data);
