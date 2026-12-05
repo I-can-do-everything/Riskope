@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { EVAL, universeSize } from '../lib/reliability';
+import { EVAL, lwVsSample, mcGroup, universeSize } from '../lib/reliability';
 import { num, pct } from '../lib/format';
 import { REPO_URL } from '../lib/site';
 import { Card, ScrollX } from './ui';
@@ -50,7 +50,7 @@ function EvalTable({ caption, head, rows, label }: { caption: string; head: stri
                     {v}
                   </th>
                 ) : (
-                  <td key={j} className="num py-2 pl-3 text-right text-ink">
+                  <td key={j} className="num whitespace-nowrap py-2 pl-3 text-right text-ink">
                     {v}
                   </td>
                 ),
@@ -91,6 +91,9 @@ const SHORT_COV: Record<string, string> = {
   ewma94: 'EWMA 0.94',
   ewma97: 'EWMA 0.97',
 };
+
+/** A CRPS difference with its sign, to four decimals. */
+const signed = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? 'n/a' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(4)}`);
 
 /** The evaluation tables, in plain language. */
 export const Evidence = memo(function Evidence() {
@@ -135,10 +138,31 @@ export const Evidence = memo(function Evidence() {
         <p className="mt-3 max-w-prose text-sm text-ink-2">
           The calibrated setting takes the average return almost entirely from the asset's volatility (2% plus 0.4 times volatility, less the drag volatility causes)
           rather than from its own past average, which told little about the next year, and lets today's volatility count for the first months of the horizon. On data
-          it never saw it scored {pct((mc.test.app.crps - mc.test.calibrated.crps) / mc.test.app.crps, 0)} better than the plain block bootstrap, with a 90% interval for
-          the improvement that stays above zero, and its bands held the share of outcomes they promise, so it is now the default. It is not better everywhere: for bonds
-          its 90% band held only {pct(mc.testByClass['Bonds']?.calibrated.cover90, 0)} of outcomes against {pct(mc.testByClass['Bonds']?.app.cover90, 0)} for the plain
-          bootstrap, and for the preset portfolios {pct(mc.testByClass['Portfolio']?.calibrated.cover90, 0)} against {pct(mc.testByClass['Portfolio']?.app.cover90, 0)}.
+          it never saw its CRPS was {pct((mc.test.app.crps - mc.test.calibrated.crps) / mc.test.app.crps, 0)} lower than the plain block bootstrap's. Forecasts made a
+          few months apart share most of their outcome year, though, and once that is allowed for, the 90% interval for the difference runs from{' '}
+          {signed(mc.testDiffVsApp.calibrated.lo90)} to {signed(mc.testDiffVsApp.calibrated.hi90)}, so the gain in sharpness could be chance. It is the default because
+          its bands held close to the share of outcomes they promise, where the plain bootstrap's middle band was too wide. The table below splits the same forecasts by
+          kind of series.
+        </p>
+        <div className="mt-4">
+          <EvalTable
+            label="Monte Carlo by kind of series"
+            caption="Calibrated against plain Monte Carlo by kind of series, one-year forecasts from 2014 on"
+            head={['Series', 'Forecasts', 'Inside 90% band, plain to calibrated', 'Inside middle band, plain to calibrated', 'CRPS change (90% interval)']}
+            rows={(mc.testByGroup ?? []).map((g) => [
+              g.name,
+              g.app.n.toLocaleString(),
+              `${pct(g.app.cover90, 1)} to ${pct(g.calibrated.cover90, 1)}`,
+              `${pct(g.app.cover50, 1)} to ${pct(g.calibrated.cover50, 1)}`,
+              `${signed(g.diff.mean)} (${signed(g.diff.lo90)} to ${signed(g.diff.hi90)})`,
+            ])}
+          />
+        </div>
+        <p className="mt-3 max-w-prose text-sm text-ink-2">
+          Funds and portfolios, which is what the Monte Carlo tab forecasts, gained less than single stocks and crypto, and for the preset portfolios and bond funds the
+          calibrated 90% band held only {pct(mcGroup.portfolios?.calibrated.cover90, 0)} and {pct(mcGroup.bonds?.calibrated.cover90, 0)} of outcomes, against{' '}
+          {pct(mcGroup.portfolios?.app.cover90, 0)} and {pct(mcGroup.bonds?.app.cover90, 0)} for the plain bootstrap. The single stocks in the test are large companies
+          today, chosen with hindsight, which flatters every method on them.
         </p>
       </Card>
 
@@ -164,7 +188,8 @@ export const Evidence = memo(function Evidence() {
           Estimates that weight recent days more forecast next month's risk clearly better, because volatility comes in waves, so Riskope now offers one as the Recent
           option. They are a poor base for weights, though: in the allocation test the Recent estimate made minimum variance trade{' '}
           {pct(alloc.results.ewma?.all.minvar.turnover, 0)} of the portfolio a year instead of {pct(lw.all.minvar.turnover, 0)} and lowered every method's Sharpe ratio,
-          so the shrunk estimate stays the default. Shrinkage toward a common variance, which Ledoit-Wolf uses, did not help in these mixed baskets of stocks, bonds and crypto, whose variances differ by a
+          so the shrunk estimate stays the default. Against the raw sample it made little difference: paired portfolio by portfolio, Sharpe ratios differed by at most{' '}
+          {num(lwVsSample.maxSharpe, 2)} and volatility by at most {num(lwVsSample.maxVolPp, 1)} percentage points. Shrinkage toward a common variance, which Ledoit-Wolf uses, did not help in these mixed baskets of stocks, bonds and crypto, whose variances differ by a
           factor of a hundred. For minimum-variance weights the estimators were close: the realized volatility of the portfolios they built ranged only from{' '}
           {pct(Math.min(...Object.values(cov.test).map((x) => x.minVarVol)), 1)} to {pct(Math.max(...Object.values(cov.test).map((x) => x.minVarVol)), 1)}.
         </p>
@@ -211,7 +236,7 @@ export const Evidence = memo(function Evidence() {
         <p className="mt-3 max-w-prose text-sm text-ink-2">
           The model fits unseen years better than a single bell curve and its most turbulent regime was followed by above-median volatility{' '}
           {pct(reg.test.topRegimeHighVolShare, 0)} of the time. Last month's volatility on its own ranked the next month better, though, so read the regimes as a summary of
-          the market's mood rather than a signal. The default of three regimes on a one-month window did best of the four settings before 2014 and was kept.
+          the market's mood rather than a signal. The default of three regimes on a one-month window had the best fit and the most useful regime label of the four settings before 2014, and was kept.
         </p>
       </Card>
     </div>

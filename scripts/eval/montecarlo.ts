@@ -26,6 +26,8 @@ const PRIORS: { priorDrift: number; priorSharpe: number | null }[] = [
 const COVER_TOL = { c90: 0.03, c50: 0.05 };
 const VAL_END = isoToDay('2014-01-01');
 const TEST_START = isoToDay('2014-01-01');
+/** Block length, in quarters, of the bootstrap for paired differences: longer than the one-year overlap. */
+const DIFF_BLOCK_QUARTERS = 5;
 
 interface Origin {
   sym: string;
@@ -213,14 +215,57 @@ export function runMonteCarlo(assets: CalendarAsset[], log: (s: string) => void)
     }),
   );
 
-  // paired CRPS difference vs the app method on test, averaged per origin date, with a block-bootstrap interval
-  const dates = [...new Set(test.map((o) => o.day))].sort((a, b) => a - b);
-  const diffCI = (key: string) => {
-    const m = methods.find((x) => x.key === key)!;
-    const perDate = dates.map((d) => avg(test.filter((o) => o.day === d).map((o) => m.score(o).crps - scoreSample(o.app, o.y).crps)));
-    const ci = blockBootstrapCI(perDate, 4);
-    return { mean: r4(avg(perDate)), lo90: r4(ci[0]), hi90: r4(ci[1]), dates: perDate.length };
+  // Paired CRPS difference vs the app method on test. Assets start on different days, so origins fall on
+  // about a thousand distinct dates; they are grouped by calendar quarter of the origin (48 points) and the
+  // interval comes from a moving-block bootstrap over quarters. Each forecast looks 252 trading days ahead,
+  // so a forecast made in quarter q shares outcome days with those made up to four quarters later: blocks of
+  // five quarters keep that whole overlap inside one block.
+  const quarterOf = (day: number) => {
+    const iso = dayToISO(day);
+    return Number(iso.slice(0, 4)) * 4 + Math.floor((Number(iso.slice(5, 7)) - 1) / 3);
   };
+  const diffCI = (key: string, set: Origin[] = test) => {
+    const m = methods.find((x) => x.key === key)!;
+    const byQuarter = new Map<number, number[]>();
+    for (const o of set) {
+      const q = quarterOf(o.day);
+      if (!byQuarter.has(q)) byQuarter.set(q, []);
+      byQuarter.get(q)!.push(m.score(o).crps - scoreSample(o.app, o.y).crps);
+    }
+    const perQuarter = [...byQuarter.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => avg(v));
+    const ci = blockBootstrapCI(perQuarter, DIFF_BLOCK_QUARTERS);
+    const perForecast = set.map((o) => m.score(o).crps - scoreSample(o.app, o.y).crps);
+    return {
+      mean: r4(avg(perQuarter)),
+      lo90: r4(ci[0]),
+      hi90: r4(ci[1]),
+      quarters: perQuarter.length,
+      quartersBetter: perQuarter.filter((x) => x < 0).length,
+      meanPerForecast: r4(avg(perForecast)),
+      n: set.length,
+    };
+  };
+
+  // Funds and portfolios (what the app forecasts) apart from single stocks and crypto, whose gain is larger
+  // and whose list was picked from names that are large today, so survivorship weighs on that part.
+  const GROUPS: { key: string; name: string; classes: string[] }[] = [
+    { key: 'fundsPortfolios', name: 'Funds and portfolios', classes: ['US equity ETF', 'Sector ETF', 'Intl equity', 'Bonds', 'Commodities and real assets', 'Portfolio'] },
+    { key: 'portfolios', name: 'Preset portfolios', classes: ['Portfolio'] },
+    { key: 'bonds', name: 'Bond funds', classes: ['Bonds'] },
+    { key: 'stocksCrypto', name: 'Single stocks and crypto', classes: ['Stocks', 'Crypto'] },
+  ];
+  const calMethod = methods.find((m) => m.key === 'calibrated')!;
+  const appMethod = methods.find((m) => m.key === 'app')!;
+  const testByGroup = GROUPS.map((g) => {
+    const set = test.filter((o) => g.classes.includes(o.cls));
+    return {
+      key: g.key,
+      name: g.name,
+      app: summarize(set.map(appMethod.score), set),
+      calibrated: summarize(set.map(calMethod.score), set),
+      diff: diffCI('calibrated', set),
+    };
+  });
 
   // by year of origin for the app and the calibrated method (test and validation)
   const years = [...new Set(origins.map((o) => Number(dayToISO(o.day).slice(0, 4))))].sort();
@@ -251,6 +296,7 @@ export function runMonteCarlo(assets: CalendarAsset[], log: (s: string) => void)
       gridSize: grid.length,
       configsWithHonestBands: honest.length,
       selection: 'lowest validation CRPS among settings whose validation 90% band covered 87-93% and 50% band 45-55% of outcomes',
+      pairedInterval: `paired CRPS differences averaged per calendar quarter of the origin, 90% moving-block bootstrap over quarters with ${DIFF_BLOCK_QUARTERS}-quarter blocks`,
     },
     chosen: best,
     driftOnly,
@@ -260,6 +306,7 @@ export function runMonteCarlo(assets: CalendarAsset[], log: (s: string) => void)
     test: bySplit(test),
     testByClass: byClassTest,
     testDiffVsApp: Object.fromEntries(methods.filter((m) => m.key !== 'app').map((m) => [m.key, diffCI(m.key)])),
+    testByGroup,
     byYear,
     topValidation: tuned.slice(0, 5).map((t) => ({ ...t.c, crps: r4(t.crps), c90: r4(t.c90), c50: r4(t.c50) })),
     topValidationUnconstrained: tunedAll.slice(0, 5).map((t) => ({ ...t.c, crps: r4(t.crps), c90: r4(t.c90), c50: r4(t.c50) })),

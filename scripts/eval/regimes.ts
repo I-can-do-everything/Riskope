@@ -152,8 +152,11 @@ function evaluateAsset(returns: number[], days: number[], k: number, window: num
     const smoothedLabel = fit.posterior.map((g2) => g2.indexOf(Math.max(...g2)));
     const filteredTrain = filtered.slice(0, fEnd).map((f) => f.indexOf(Math.max(...f)));
     const disagree = avg(smoothedLabel.map((s, j) => (s !== filteredTrain[j] ? 1 : 0)));
-    const day = days[trainEnd];
-    const split: 'val' | 'test' = day >= TEST_START ? 'test' : 'val';
+    // test blocks start scoring on or after 2014-01-01; validation blocks must also end before it, so a
+    // block trained up to 2013 and scored on 2014 data is left out as a gap rather than used for tuning
+    const scoredEnd = days[Math.min(testEnd - 1 + window - 1, days.length - 1)];
+    const split: 'val' | 'test' | null = days[trainEnd] >= TEST_START ? 'test' : scoredEnd < TEST_START ? 'val' : null;
+    if (!split) continue;
     blocks.push({ split, n: testEnd - fEnd, llHmm: llH, llGauss: llG, llVar: llV, runs, switches: runs.length - 1, impliedDuration: implied, hindsightDisagreement: disagree });
 
     // next-month volatility calls at monthly steps within the test year
@@ -179,6 +182,7 @@ function evaluateAsset(returns: number[], days: number[], k: number, window: num
       const trailing = Math.sqrt(avg(returns.slice(e - 20, e + 1).map((r) => r * r)) * 252);
       let ewv = returns[0] ** 2;
       for (let i = Math.max(1, e - 500); i <= e; i++) ewv = 0.94 * ewv + 0.06 * returns[i] ** 2;
+      if (split === 'val' && days[Math.min(e + H, days.length - 1)] >= TEST_START) continue;
       points.push({ day: days[e], split, realized, hmm: hmmVol, label: rank[f.indexOf(Math.max(...f))], trailing, ewma: Math.sqrt(ewv * 252), threshold });
     }
   }
@@ -233,7 +237,7 @@ export function run(assets: LoadedAsset[], log: (s: string) => void) {
       firstTrainingDays: TRAIN_MIN,
       refitEveryDays: REFIT,
       volHorizonDays: H,
-      validation: 'refits whose unseen year starts before 2014-01-01',
+      validation: 'refits whose unseen year, and every scored month, ended before 2014-01-01; refits that straddle it are left out',
       test: 'refits whose unseen year starts on or after 2014-01-01',
       logLikelihood: 'per observation, on the standardized two-feature series (same scale for every model)',
       hitRate: 'share of months where the forecast and the outcome fall on the same side of the training median of 21-day volatility',

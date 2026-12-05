@@ -92,7 +92,11 @@ function buildCases(assets: LoadedAsset[]): Case[] {
       if (next.length < H - 3 || past.length < MIN_HISTORY - 20) continue;
       const raw = pick.map(() => -Math.log(Math.max(r(), 1e-12)));
       const tot = raw.reduce((a, v) => a + v, 0);
-      cases.push({ day: days[t], split: days[t] >= TEST_START ? 'test' : 'val', past, next, mix: raw.map((v) => v / tot) });
+      // validation cases must be scored on days before the test period starts; cases whose next month
+      // straddles 2014-01-01 are left out as a gap (the random draws above still happen, so the test cases
+      // and their baskets do not depend on this rule)
+      const split = days[t] >= TEST_START ? 'test' : days[t + H] < TEST_START ? 'val' : null;
+      if (split) cases.push({ day: days[t], split, past, next, mix: raw.map((v) => v / tot) });
     }
   }
   return cases;
@@ -214,7 +218,7 @@ export function run(assets: LoadedAsset[], log: (s: string) => void) {
       basketSize: BASKET,
       basketsPerOrigin: BASKETS_PER_ORIGIN,
       minHistoryDays: MIN_HISTORY,
-      validation: 'origins before 2014-01-01',
+      validation: 'origins whose next 21 trading days ended before 2014-01-01 (origins that straddle it are left out)',
       test: 'origins on or after 2014-01-01',
       cases: { validation: val.length, test: test.length },
       selection: 'lowest average validation QLIKE over single assets, the equal-weight basket and a random mix',

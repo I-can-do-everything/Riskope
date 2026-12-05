@@ -8,7 +8,7 @@ import { downsample, pct, signedPct } from '../lib/format';
 import { usePalette } from '../lib/palette';
 import { AUTHOR, APP_PATH, REPO_URL } from '../lib/site';
 import { Legend, Logo, Skeleton } from '../components/ui';
-import { EVAL, universeSize } from '../lib/reliability';
+import { EVAL, mcGroup, universeSize } from '../lib/reliability';
 
 // The chart library is the largest part of the bundle; the landing page only loads it once the preview is on screen.
 const PreviewChart = lazy(() => import('./PreviewChart'));
@@ -340,12 +340,12 @@ function Evidence() {
     [
       'Monte Carlo',
       pct(mc.calibrated.cover90, 0),
-      `of one-year outcomes landed inside the 90% band, across ${mc.calibrated.n.toLocaleString()} forecasts made from 2014 on with only the data available at the time. Resampling the past as it was gave ${pct(mc.app.cover90, 0)}, and only ${pct(EVAL.montecarlo.validation.app.cover90, 0)} in the years around 2008.`,
+      `of one-year outcomes landed inside the 90% band, across ${mc.calibrated.n.toLocaleString()} forecasts made from 2014 on with only the data available at the time. Resampling the past as it was gave ${pct(mc.app.cover90, 0)}, and only ${pct(EVAL.montecarlo.validation.app.cover90, 0)} in the years around 2008. For the preset portfolios alone the band held ${pct(mcGroup.portfolios?.calibrated.cover90, 0)}, and the stocks tested are companies that are large today, which flatters every method.`,
     ],
     [
       'Risk estimates',
       pct((cov.lw.assetQlike - cov.ewmacc.assetQlike) / cov.lw.assetQlike, 0),
-      'less error in next-month volatility forecasts when recent days count more, so the app now offers a Recent estimate. For choosing weights the shrunk full-history estimate stayed better, and it remains the default.',
+      'less error in next-month volatility forecasts when recent days count more, so the app now offers a Recent estimate. For choosing weights it was worse, while the shrunk full-history estimate and the raw sample came out nearly level; the shrunk one remains the default.',
     ],
     [
       'Optimizers',

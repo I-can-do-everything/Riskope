@@ -31,7 +31,7 @@ export function montecarloTables(mc: any): string {
     .filter((m: any) => m.key !== 'app')
     .map((m: any) => {
       const d = mc.testDiffVsApp[m.key];
-      return [m.name, signed(d.mean, 4), `${signed(d.lo90, 4)} to ${signed(d.hi90, 4)}`];
+      return [m.name, signed(d.mean, 4), `${signed(d.lo90, 4)} to ${signed(d.hi90, 4)}`, d.quarters != null ? `${d.quartersBetter} of ${d.quarters}` : 'n/a'];
     });
   const cls = Object.entries(mc.testByClass).map(([k, v]: [string, any]) => [
     k,
@@ -52,13 +52,30 @@ export function montecarloTables(mc: any): string {
     '',
     table(head, rows(mc.validation)),
     '',
-    `**Paired CRPS difference against the current method on test**, averaged per origin date, with a 90% moving-block bootstrap interval (negative is better).`,
+    `**Paired CRPS difference against the current method on test**, averaged per calendar quarter of the origin, with a 90% moving-block bootstrap interval over quarters in blocks of five, longer than the one-year overlap between forecasts (negative is better).`,
     '',
-    table(['Method', 'Mean difference', '90% interval'], diff),
+    table(['Method', 'Mean difference per quarter', '90% interval', 'Quarters better'], diff),
     '',
     `**Test by asset class**, current method against the calibrated bootstrap.`,
     '',
     table(['Class', 'Forecasts', 'CRPS now', 'CRPS calibrated', '90% band now', '90% band calibrated', '50% band now', '50% band calibrated'], cls),
+    '',
+    `**Test by group**, the calibrated bootstrap against the current method, with the same quarterly interval.`,
+    '',
+    table(
+      ['Group', 'Forecasts', 'CRPS now', 'CRPS calibrated', 'Difference per quarter (90% interval)', '90% band now', '90% band calibrated', '50% band now', '50% band calibrated'],
+      (mc.testByGroup ?? []).map((g: any) => [
+        g.name,
+        g.app.n,
+        num(g.app.crps, 4),
+        num(g.calibrated.crps, 4),
+        `${signed(g.diff.mean, 4)} (${signed(g.diff.lo90, 4)} to ${signed(g.diff.hi90, 4)})`,
+        pct(g.app.cover90),
+        pct(g.calibrated.cover90),
+        pct(g.app.cover50),
+        pct(g.calibrated.cover50),
+      ]),
+    ),
     '',
     `Chosen setting: ${JSON.stringify(mc.chosen)}. ${mc.setup.configsWithHonestBands} of ${mc.setup.gridSize} settings kept honest bands on validation.`,
   ].join('\n');
@@ -123,6 +140,31 @@ export function allocationTables(al: any): string {
     if (key === 'lw') {
       out.push(`**App presets, whole walk-forward period, Sharpe ratio by method (${res.name}).**`, '');
       out.push(table(['Preset', 'From', ...methods.map((m) => al.methods[m])], res.presets.map((p: any) => [p.name, p.start, ...methods.map((m) => num(p.sharpe[m], 2))])), '');
+    }
+  }
+  for (const [key, p] of Object.entries(al.pairedVsDefault ?? {}) as [string, any][]) {
+    const name = al.results[key]?.name ?? key;
+    const short = key === 'sample' ? 'Sample' : key === 'ewma' ? 'EWMA' : name;
+    for (const [split, label] of [
+      ['all', 'whole walk-forward period'],
+      ['test', '2014 on'],
+    ] as const) {
+      out.push(
+        `**${name} against Ledoit-Wolf, ${label}, paired by universe.** Difference in Sharpe ratio and volatility (${short} minus Ledoit-Wolf), averaged across universes, with a 90% interval from a block bootstrap over trading days.`,
+        '',
+      );
+      out.push(
+        table(
+          ['Method', 'Sharpe difference', '90% interval', 'Volatility difference', '90% interval'],
+          methods
+            .filter((m) => m !== 'equal')
+            .map((m) => {
+              const d = p[split][m];
+              return [al.methods[m], signed(d.sharpe.mean, 3), `${signed(d.sharpe.lo90, 3)} to ${signed(d.sharpe.hi90, 3)}`, `${signed(d.vol.mean * 100, 2)} pp`, `${signed(d.vol.lo90 * 100, 2)} to ${signed(d.vol.hi90 * 100, 2)} pp`];
+            }),
+        ),
+        '',
+      );
     }
   }
   return out.join('\n').trim();

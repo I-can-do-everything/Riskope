@@ -121,6 +121,8 @@ interface UniverseResult {
   oosTest: Record<Method, PathStats>;
   /** the app's view: fitted on everything, tested on the same days */
   inSample: Record<Method, number>;
+  /** daily walk-forward returns by method, with the SPY-calendar index of each day and the T-bill rate */
+  paths: Record<Method, { g: number[]; r: number[]; rf: number[] }>;
 }
 
 function evaluateUniverse(u: Universe, cal: ReturnType<typeof calendarUniverse>, covOf: (x: Mat) => Mat, rfOf: (day: number) => number): UniverseResult | null {
@@ -141,6 +143,8 @@ function evaluateUniverse(u: Universe, cal: ReturnType<typeof calendarUniverse>,
   const n = u.symbols.length;
   const qKey = (d: number) => dayYear(d) * 4 + Math.floor(dayMonth(d) / 3);
 
+  const gIndex = new Map(spy.d.map((d, i) => [d, i]));
+  const paths = {} as Record<Method, { g: number[]; r: number[]; rf: number[] }>;
   const oos = {} as Record<Method, PathStats>;
   const oosTest = {} as Record<Method, PathStats>;
   const inSample = {} as Record<Method, number>;
@@ -175,6 +179,7 @@ function evaluateUniverse(u: Universe, cal: ReturnType<typeof calendarUniverse>,
     const years = out.length / 252;
     const rf = outDays.map(rfOf);
     oos[m] = pathStats(out, turnover / years, rf);
+    paths[m] = { g: outDays.map((d) => gIndex.get(d)!), r: out, rf };
     const ti = outDays.findIndex((d) => d >= TEST_START);
     const testRets = ti >= 0 ? out.slice(ti) : [];
     if (testRets.length > 252) oosTest[m] = pathStats(testRets, turnoverTest / (testRets.length / 252), rf.slice(ti));
@@ -191,7 +196,7 @@ function evaluateUniverse(u: Universe, cal: ReturnType<typeof calendarUniverse>,
     }
     inSample[m] = pathStats(ins, 0, rf).sharpe;
   }
-  return { name: u.name, kind: u.kind, symbols: u.symbols, start: dayToISO(days[MIN_HISTORY]), oos, oosTest, inSample };
+  return { name: u.name, kind: u.kind, symbols: u.symbols, start: dayToISO(days[MIN_HISTORY]), oos, oosTest, inSample, paths };
 }
 
 function aggregate(results: UniverseResult[], key: 'oos' | 'oosTest') {
@@ -218,6 +223,91 @@ function aggregate(results: UniverseResult[], key: 'oos' | 'oosTest') {
   );
 }
 
+const PAIR_BLOCK_DAYS = 63;
+const PAIR_REPS = 1000;
+
+/**
+ * Paired comparison of two covariance estimators for every method: the average across universes of the
+ * difference in out-of-sample Sharpe ratio and volatility (alternative minus reference), with a 90% interval
+ * from a moving-block bootstrap over calendar days. Days are resampled in blocks of a quarter on the shared
+ * SPY calendar, the same days for every universe, so the interval allows both for autocorrelation and for
+ * the fact that all universes live through the same markets.
+ */
+function pairedComparison(ref: UniverseResult[], alt: UniverseResult[], G: number, from: number) {
+  const pairs = ref.map((a) => [a, alt.find((b) => b.name === a.name)] as const).filter((p): p is readonly [UniverseResult, UniverseResult] => !!p[1]);
+  const out: Record<string, { universes: number; sharpe: { mean: number | null; lo90: number | null; hi90: number | null }; vol: { mean: number | null; lo90: number | null; hi90: number | null } }> = {};
+  const span = G - from;
+  for (const m of METHODS) {
+    // prefix sums on the global calendar: count, ref r, ref r^2, alt r, alt r^2, rf
+    const pre = pairs.map(([a, b]) => {
+      const P = Array.from({ length: 6 }, () => new Float64Array(G + 1));
+      const day = new Float64Array(G).fill(NaN);
+      const rowA = new Float64Array(G);
+      const rowB = new Float64Array(G);
+      const rowF = new Float64Array(G);
+      const pb = new Map(b.paths[m].g.map((g, i) => [g, i]));
+      a.paths[m].g.forEach((g, i) => {
+        const j = pb.get(g);
+        if (j === undefined) return;
+        day[g] = 1;
+        rowA[g] = a.paths[m].r[i];
+        rowB[g] = b.paths[m].r[j];
+        rowF[g] = a.paths[m].rf[i];
+      });
+      for (let g = 0; g < G; g++) {
+        const on = g >= from && day[g] === 1;
+        P[0][g + 1] = P[0][g] + (on ? 1 : 0);
+        P[1][g + 1] = P[1][g] + (on ? rowA[g] : 0);
+        P[2][g + 1] = P[2][g] + (on ? rowA[g] ** 2 : 0);
+        P[3][g + 1] = P[3][g] + (on ? rowB[g] : 0);
+        P[4][g + 1] = P[4][g] + (on ? rowB[g] ** 2 : 0);
+        P[5][g + 1] = P[5][g] + (on ? rowF[g] : 0);
+      }
+      return P;
+    });
+    const stat = (starts: number[] | null) => {
+      let dS = 0;
+      let dV = 0;
+      let k = 0;
+      for (const P of pre) {
+        const acc = [0, 0, 0, 0, 0, 0];
+        const add = (lo: number, hi: number) => {
+          for (let q = 0; q < 6; q++) acc[q] += P[q][hi] - P[q][lo];
+        };
+        if (starts) for (const st of starts) add(st, Math.min(st + PAIR_BLOCK_DAYS, G));
+        else add(from, G);
+        const n = acc[0];
+        if (n < 60) continue;
+        const sd = (s: number, s2: number) => Math.sqrt(Math.max((s2 - (s * s) / n) / (n - 1), 1e-18)) * Math.sqrt(252);
+        const vA = sd(acc[1], acc[2]);
+        const vB = sd(acc[3], acc[4]);
+        const rf = (acc[5] / n) * 252;
+        dS += ((acc[3] / n) * 252 - rf) / vB - ((acc[1] / n) * 252 - rf) / vA;
+        dV += vB - vA;
+        k++;
+      }
+      return k ? { s: dS / k, v: dV / k, k } : null;
+    };
+    const point = stat(null);
+    const r = rng(4242);
+    const sims: { s: number; v: number }[] = [];
+    const nBlocks = Math.ceil(span / PAIR_BLOCK_DAYS);
+    for (let rep = 0; rep < PAIR_REPS; rep++) {
+      const starts = Array.from({ length: nBlocks }, () => from + Math.floor(r() * Math.max(span - PAIR_BLOCK_DAYS + 1, 1)));
+      const x = stat(starts);
+      if (x) sims.push(x);
+    }
+    const q = (xs: number[]) => {
+      const s2 = [...xs].sort((p, q2) => p - q2);
+      return [s2[Math.floor(0.05 * (s2.length - 1))], s2[Math.ceil(0.95 * (s2.length - 1))]];
+    };
+    const [sl, sh] = q(sims.map((x) => x.s));
+    const [vl, vh] = q(sims.map((x) => x.v));
+    out[m] = { universes: point?.k ?? 0, sharpe: { mean: r4(point?.s ?? NaN), lo90: r4(sl), hi90: r4(sh) }, vol: { mean: r4(point?.v ?? NaN), lo90: r4(vl), hi90: r4(vh) } };
+  }
+  return out;
+}
+
 export function run(assets: LoadedAsset[], log: (s: string) => void, covChoice?: CovChoice) {
   const cal = calendarUniverse(assets, false);
   const rfOf = loadRiskFree();
@@ -228,6 +318,7 @@ export function run(assets: LoadedAsset[], log: (s: string) => void, covChoice?:
   ];
   if (covChoice) covs.push(covChoice);
   const out: Record<string, unknown> = {};
+  const raw: Record<string, UniverseResult[]> = {};
   for (const c of covs) {
     log(`Allocation with ${c.name}`);
     const results: UniverseResult[] = [];
@@ -236,6 +327,7 @@ export function run(assets: LoadedAsset[], log: (s: string) => void, covChoice?:
       if (r) results.push(r);
       log(`  ${u.name}`);
     }
+    raw[c.key] = results;
     out[c.key] = {
       name: c.name,
       all: aggregate(results, 'oos'),
@@ -251,8 +343,18 @@ export function run(assets: LoadedAsset[], log: (s: string) => void, covChoice?:
       randomUniverses: results.filter((r) => r.kind === 'random').map((r) => r.symbols),
     };
   }
+  const spy = cal.find((a) => a.s === 'SPY')!;
+  const G = spy.d.length;
+  const testFrom = spy.d.findIndex((d) => d >= TEST_START);
+  const paired: Record<string, unknown> = {};
+  for (const c of covs) {
+    if (c.key === 'lw') continue;
+    log(`Paired comparison: ${c.key} against Ledoit-Wolf`);
+    paired[c.key] = { all: pairedComparison(raw.lw, raw[c.key], G, 0), test: pairedComparison(raw.lw, raw[c.key], G, testFrom) };
+  }
   return {
     setup: {
+      pairedVsDefault: `difference against Ledoit-Wolf (other minus Ledoit-Wolf), averaged across universes on the days both cover; 90% interval from a moving-block bootstrap over SPY trading days in ${PAIR_BLOCK_DAYS}-day blocks, the same days for every universe, ${PAIR_REPS} draws`,
       rebalance: 'quarterly, to weights computed from all history up to that day',
       minHistoryDays: MIN_HISTORY,
       riskFree: 'Sharpe ratios are measured against the 13-week Treasury bill yield (Yahoo ^IRX) day by day; max Sharpe optimizes with a fixed 2%, the app default',
@@ -262,6 +364,7 @@ export function run(assets: LoadedAsset[], log: (s: string) => void, covChoice?:
     },
     methods: METHOD_NAMES,
     results: out,
+    pairedVsDefault: paired,
   };
 }
 
