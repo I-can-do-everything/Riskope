@@ -1,10 +1,16 @@
 /**
  * Refreshes the bundled price snapshot in public/data.
  * Run with: npm run data
+ *
+ * All or nothing: every symbol must download and pass validateSeries() before
+ * anything is written. If Yahoo throttles the runner or returns short or stale
+ * series, the script exits with a non-zero code and leaves public/data untouched,
+ * so the scheduled workflow has nothing to commit.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetchYahooHistory } from '../server/yahoo';
+import { checkSnapshot, validateSeries, type PreviousEntry } from './snapshot';
 
 const UNIVERSE: { s: string; n: string; k: string }[] = [
   // Broad equity
@@ -64,22 +70,70 @@ const UNIVERSE: { s: string; n: string; k: string }[] = [
 ];
 
 const START_DAY = Math.floor(Date.UTC(2003, 0, 1) / 86400000);
+const TODAY = Math.floor(Date.now() / 86400000);
 const outDir = join(import.meta.dirname, '..', 'public', 'data');
-mkdirSync(outDir, { recursive: true });
 
-const index: { s: string; n: string; k: string; from: number; to: number }[] = [];
-for (const u of UNIVERSE) {
+/** What the current snapshot holds, so a refresh can be compared against it. */
+function previous(symbol: string, index: Map<string, { from: number; to: number }>): PreviousEntry | undefined {
+  const e = index.get(symbol);
+  if (!e) return undefined;
   try {
-    const h = await fetchYahooHistory(u.s);
-    const keep = h.d.map((day, i) => [day, h.c[i]] as const).filter(([day]) => day >= START_DAY);
-    const data = { symbol: u.s, name: u.n, currency: h.currency, d: keep.map((x) => x[0]), c: keep.map((x) => x[1]) };
-    writeFileSync(join(outDir, `${u.s}.json`), JSON.stringify(data));
-    index.push({ ...u, from: data.d[0], to: data.d[data.d.length - 1] });
-    console.log(`✓ ${u.s.padEnd(8)} ${data.d.length} bars`);
-  } catch (e) {
-    console.error(`✗ ${u.s}: ${(e as Error).message}`);
+    const old = JSON.parse(readFileSync(join(outDir, `${symbol}.json`), 'utf8')) as { d: number[] };
+    return { ...e, bars: old.d.length };
+  } catch {
+    return e;
   }
-  await new Promise((r) => setTimeout(r, 250));
 }
+
+const prevIndex = new Map<string, { from: number; to: number }>();
+if (existsSync(join(outDir, 'index.json'))) {
+  const idx = JSON.parse(readFileSync(join(outDir, 'index.json'), 'utf8')) as { assets: { s: string; from: number; to: number }[] };
+  for (const a of idx.assets) prevIndex.set(a.s, a);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const results = new Map<string, string[] | Error>();
+const fresh = new Map<string, { symbol: string; name: string; currency: string; d: number[]; c: number[] }>();
+
+for (const u of UNIVERSE) {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const h = await fetchYahooHistory(u.s);
+      const keep = h.d.map((day, i) => [day, h.c[i]] as const).filter(([day]) => day >= START_DAY);
+      const data = { symbol: u.s, name: u.n, currency: h.currency, d: keep.map((x) => x[0]), c: keep.map((x) => x[1]) };
+      const problems = validateSeries(data, TODAY, previous(u.s, prevIndex));
+      results.set(u.s, problems);
+      if (!problems.length) fresh.set(u.s, data);
+      console.log(`${problems.length ? '✗' : '✓'} ${u.s.padEnd(8)} ${data.d.length} bars${problems.length ? ` (${problems.join('; ')})` : ''}`);
+      lastError = null;
+      break;
+    } catch (e) {
+      lastError = e as Error;
+      await sleep(2000 * (attempt + 1));
+    }
+  }
+  if (lastError) {
+    results.set(u.s, lastError);
+    console.error(`✗ ${u.s}: ${lastError.message}`);
+  }
+  await sleep(250);
+}
+
+const failures = checkSnapshot(
+  UNIVERSE.map((u) => u.s),
+  results,
+);
+if (failures.length) {
+  console.error(`\nRefusing to write the snapshot: ${failures.length} of ${UNIVERSE.length} symbols failed.\n  ${failures.join('\n  ')}`);
+  process.exit(1);
+}
+
+mkdirSync(outDir, { recursive: true });
+const index = UNIVERSE.map((u) => {
+  const data = fresh.get(u.s)!;
+  writeFileSync(join(outDir, `${u.s}.json`), JSON.stringify(data));
+  return { ...u, from: data.d[0], to: data.d[data.d.length - 1] };
+});
 writeFileSync(join(outDir, 'index.json'), JSON.stringify({ updated: new Date().toISOString().slice(0, 10), assets: index }));
 console.log(`Wrote ${index.length} assets.`);
