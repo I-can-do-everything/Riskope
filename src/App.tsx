@@ -1,13 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Link2, Loader2, RotateCcw, X } from 'lucide-react';
 import { Sidebar, type HoldingStatus } from './components/Sidebar';
 import { Overview } from './components/Overview';
-import { Optimize } from './components/Optimize';
-import { Regimes } from './components/Regimes';
-import { MonteCarlo } from './components/MonteCarlo';
-import { Correlation } from './components/Correlation';
-import { Evidence, OPEN_EVIDENCE_EVENT } from './components/Reliability';
-import { Live } from './components/Live';
+import { OPEN_EVIDENCE_EVENT } from './lib/events';
 import { Button, CardSkeleton, Notice, Skeleton, Tabs, Wordmark } from './components/ui';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/About';
@@ -19,6 +14,14 @@ import { decodeStateWithNotes, encodeState, matchPreset, MAX_HOLDINGS, type AppS
 import { checkPriceSeries, type PriceSeries } from './core/series';
 import { parseCsvOffThread, useComputed, type Jobs } from './lib/compute';
 import { AUTHOR } from './lib/site';
+
+// The Overview loads with the page; the other tabs load the first time they are opened.
+const Optimize = lazy(() => import('./components/Optimize').then((m) => ({ default: m.Optimize })));
+const Regimes = lazy(() => import('./components/Regimes').then((m) => ({ default: m.Regimes })));
+const MonteCarlo = lazy(() => import('./components/MonteCarlo').then((m) => ({ default: m.MonteCarlo })));
+const Correlation = lazy(() => import('./components/Correlation').then((m) => ({ default: m.Correlation })));
+const Evidence = lazy(() => import('./components/Reliability').then((m) => ({ default: m.Evidence })));
+const Live = lazy(() => import('./components/Live').then((m) => ({ default: m.Live })));
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
@@ -459,16 +462,20 @@ export default function App() {
                   onRemove={(syms) => replaceHoldings(state.holdings.filter((h) => !syms.includes(h.symbol)), `Removed ${listNames(syms)}.`)}
                 />
               )}
-              {state.tab === 'reliability' && <Evidence />}
-              {state.tab === 'live' && <Live holdings={state.holdings} uploads={state.uploads} base={state.base} amount={state.initial} onAnnounce={setAnnounce} />}
+              <Suspense fallback={<CardSkeleton />}>
+                {state.tab === 'reliability' && <Evidence />}
+                {state.tab === 'live' && <Live holdings={state.holdings} uploads={state.uploads} base={state.base} amount={state.initial} onAnnounce={setAnnounce} />}
+              </Suspense>
               {!standalone && !a && !error && <ResultsSkeleton />}
               {!standalone && a && !error && (
                 <div className={`transition-opacity duration-200 ${busy ? 'opacity-60' : ''}`}>
                   {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} name={portName} />}
-                  {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}
-                  {state.tab === 'regimes' && <Regimes a={a} settings={state.regimes} onChange={setRegimes} />}
-                  {state.tab === 'montecarlo' && <MonteCarlo a={a} sidebarInitial={state.initial} sidebarMonthly={state.monthly} settings={state.mc} onChange={setMc} />}
-                  {state.tab === 'correlation' && <Correlation a={a} />}
+                  <Suspense fallback={<CardSkeleton />}>
+                    {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}
+                    {state.tab === 'regimes' && <Regimes a={a} settings={state.regimes} onChange={setRegimes} />}
+                    {state.tab === 'montecarlo' && <MonteCarlo a={a} sidebarInitial={state.initial} sidebarMonthly={state.monthly} settings={state.mc} onChange={setMc} />}
+                    {state.tab === 'correlation' && <Correlation a={a} />}
+                  </Suspense>
                 </div>
               )}
             </div>

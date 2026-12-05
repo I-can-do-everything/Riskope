@@ -6,7 +6,8 @@ import { REPO_URL } from '../lib/site';
 import { Card, FigureRow, Kpi, More, ScrollX } from './ui';
 
 /** Fired by a note anywhere in the app; App switches to the Reliability tab. */
-export const OPEN_EVIDENCE_EVENT = 'riskope:open-evidence';
+import { OPEN_EVIDENCE_EVENT } from '../lib/events';
+export { OPEN_EVIDENCE_EVENT };
 const openEvidence = () => window.dispatchEvent(new Event(OPEN_EVIDENCE_EVENT));
 
 /** A short "How reliable is this" note that sits next to a method. */

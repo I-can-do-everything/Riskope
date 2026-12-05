@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { AUTHOR, REPO_URL } from '../lib/site';
-import { OPEN_EVIDENCE_EVENT } from './Reliability';
+import { OPEN_EVIDENCE_EVENT } from '../lib/events';
 
 /** The method in one list, the same facts the landing page's colophon gives. */
 const METHOD: [string, string][] = [

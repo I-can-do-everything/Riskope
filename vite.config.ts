@@ -31,13 +31,21 @@ function devApi(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), devApi()],
   build: {
-    chunkSizeWarningLimit: 1000,
     // Two pages: the landing page at / and the app at /app/. Directory index files
     // are served as-is by Vercel and Cloudflare Pages, so no rewrites are needed.
     rollupOptions: {
       input: {
         landing: resolve(import.meta.dirname, 'index.html'),
         app: resolve(import.meta.dirname, 'app/index.html'),
+      },
+      output: {
+        // The chart library and React change rarely, so they get chunks of their own that stay cached between releases.
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/]node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|internmap|decimal\.js-light|es-toolkit|eventemitter3|immer|reselect|redux|@reduxjs|react-redux|use-sync-external-store)[\\/]/.test(id)) return 'charts';
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
+          return undefined;
+        },
       },
     },
   },
