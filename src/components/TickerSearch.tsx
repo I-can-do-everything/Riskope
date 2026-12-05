@@ -27,6 +27,8 @@ export function TickerSearch({
   className = inputCls,
   multi = false,
   label,
+  alignRight = false,
+  wrapClass = 'relative min-w-0 flex-1',
 }: {
   id: string;
   value: string;
@@ -44,6 +46,9 @@ export function TickerSearch({
   multi?: boolean;
   /** Accessible name when no visible label points at the field. */
   label?: string;
+  /** Open the suggestions toward the left, for a narrow field at the right edge. */
+  alignRight?: boolean;
+  wrapClass?: string;
 }) {
   const [index, setIndex] = useState<SearchIndex | null>(null);
   const [failed, setFailed] = useState(false);
@@ -95,7 +100,7 @@ export function TickerSearch({
   };
 
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className={wrapClass}>
       <input
         id={id}
         role="combobox"
@@ -130,7 +135,7 @@ export function TickerSearch({
         role="listbox"
         aria-label="Matching tickers"
         hidden={!expanded}
-        className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-auto rounded-md border border-line bg-surface py-1 shadow-[var(--shadow-pop)]"
+        className={`absolute ${alignRight ? "right-0 min-w-72" : "left-0"} top-full z-50 mt-1 max-h-80 w-full overflow-auto rounded-md bg-paper-3 py-1 shadow-[var(--shadow-pop)]`}
       >
         {results.map((r, i) => (
           <li
@@ -142,11 +147,11 @@ export function TickerSearch({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(r)}
             onMouseMove={() => i !== active && setActive(i)}
-            className={`cursor-pointer px-3 py-1.5 ${i === active ? 'bg-surface-2' : ''}`}
+            className={`cursor-pointer px-3 py-2 ${i === active ? "bg-paper-2" : ""}`}
           >
             <div className="flex items-baseline gap-2">
-              <span className="num shrink-0 text-sm font-medium text-ink">{r.s}</span>
-              <span className="min-w-0 truncate text-sm text-ink-2">{r.n}</span>
+              <span className="num shrink-0 text-xs font-medium text-ink">{r.s}</span>
+              <span className="min-w-0 truncate text-xs text-ink-2">{r.n}</span>
             </div>
             <div className="text-xs text-ink-3">
               {[r.k === 'ETF' ? 'Fund' : r.k, r.g && r.g !== 'Index' && r.g !== 'Crypto' && r.g !== 'Popular fund' ? r.g : '', r.c !== 'USD' ? currencyLabel(r.c) : '', bundled.has(r.s) ? 'Works offline' : '']

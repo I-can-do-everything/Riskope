@@ -4,15 +4,14 @@ import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, T
 import type { AnalysisView as Analysis } from '../lib/analysis';
 import { dayToISO } from '../core/series';
 import { mean, std } from '../core/stats';
-import { downsample, num, pct, currencySymbol } from '../lib/format';
+import { downsample, num, pct, currencySymbol, longDay } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import type { RegimeSettings } from '../lib/state';
 import { ReliabilityNote } from './Reliability';
 import { NOTES } from '../lib/reliability';
-import { Card, CardSkeleton, ChartFigure, Field, Legend, Notice, Skeleton, TooltipBox, inputCls, ScrollX, edgeTick } from './ui';
+import { Card, CardSkeleton, ChartFigure, Field, Legend, Notice, Skeleton, TooltipBox, ScrollX, yearTicks, Select } from './ui';
 
-const yearEdgeTick = edgeTick((d) => dayToISO(d).slice(0, 4));
 
 export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Analysis; settings: RegimeSettings; onChange: (s: RegimeSettings) => void }) {
   const C = usePalette();
@@ -60,47 +59,47 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
   }, [res, a]);
 
   const controls = (
-    <div className="grid grid-cols-1 gap-3 rounded-lg border border-line bg-surface p-4 sm:grid-cols-3">
+    <div className="grid max-w-[60rem] grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
       <Field label="Signal" hint="The return series the model learns from. The market benchmark gives a market-wide view; your portfolio shows its own calm and stressed spells.">
         {(id) => (
-          <select id={id} className={inputCls} value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+          <Select id={id} value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
             <option value="benchmark">{a.benchmark.symbol} (the market)</option>
             <option value="portfolio">Your portfolio</option>
-          </select>
+          </Select>
         )}
       </Field>
       <Field label="Number of regimes">
         {(id) => (
-          <select id={id} className={inputCls} value={K} onChange={(e) => setK(+e.target.value as RegimeSettings['k'])}>
+          <Select id={id} value={K} onChange={(e) => setK(+e.target.value as RegimeSettings['k'])}>
             <option value={2}>2: calm and turbulent</option>
             <option value={3}>3: calm, choppy and turbulent</option>
-          </select>
+          </Select>
         )}
       </Field>
       <Field label="Feature window" hint="The model looks at return and volatility measured over this rolling window. Shorter windows react faster but switch more often.">
         {(id) => (
-          <select id={id} className={inputCls} value={windowLen} onChange={(e) => setWindowLen(+e.target.value as RegimeSettings['window'])}>
+          <Select id={id} value={windowLen} onChange={(e) => setWindowLen(+e.target.value as RegimeSettings['window'])}>
             <option value={10}>2 weeks</option>
             <option value={21}>1 month</option>
             <option value={63}>3 months</option>
-          </select>
+          </Select>
         )}
       </Field>
     </div>
   );
 
   const intro = (
-    <div className="max-w-3xl space-y-2">
-      <p className="text-base text-ink-2">
+    <div className="space-y-4">
+      <p className="max-w-[46rem] text-base text-ink-2">
         Riskope sorts past market days into {K === 3 ? 'calm, choppy and turbulent' : 'calm and turbulent'} spells and shows how your mix did in each, so you can see whether it holds up when markets get
         rough. The labels are drawn with the whole history in view, so they describe what happened rather than signal trades.
       </p>
-      <details className="group text-sm text-ink-2">
-        <summary className="inline-flex h-7 cursor-pointer list-none items-center gap-1 rounded-md font-medium hover:text-ink [&::-webkit-details-marker]:hidden">
+      <details className="group max-w-[46rem] text-xs text-ink-2">
+        <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-md font-medium hover:text-ink [&::-webkit-details-marker]:hidden">
           <ChevronRight size={15} aria-hidden className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
           How it works
         </summary>
-        <p className="mt-1">
+        <p className="mt-1 pl-5">
           A Gaussian Hidden Markov Model looks at return and volatility over a rolling window and assigns every day to one of two or three hidden states, ordered from
           calmest to most turbulent. It is fitted in your browser with the Baum-Welch (expectation-maximisation) algorithm.
           {res && (
@@ -118,7 +117,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
 
   if (job.error && !job.pending) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-8">
         {intro}
         {controls}
         <Notice tone="error" title="The model could not be fitted">
@@ -130,18 +129,18 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
 
   if (!res) {
     return (
-      <div className="space-y-4" aria-busy>
+      <div className="space-y-8" aria-busy>
         {intro}
         {controls}
-        <div className="grid gap-4 md:grid-cols-3" aria-hidden>
-          <div className="rounded-lg border border-line bg-surface p-4">
+        <div className="grid gap-6 py-6 rule-tb md:grid-cols-3" aria-hidden>
+          <div>
             <Skeleton className="h-4 w-40" />
-            <Skeleton className="mt-3 h-7 w-28" />
+            <Skeleton className="mt-3 h-9 w-36" />
             <Skeleton className="mt-2 h-4 w-full" />
           </div>
-          <div className="rounded-lg border border-line bg-surface p-4 md:col-span-2">
+          <div className="md:col-span-2">
             <Skeleton className="h-4 w-56" />
-            <Skeleton className="mt-4 h-2 w-full" />
+            <Skeleton className="mt-5 h-2 w-full" />
             <Skeleton className="mt-3 h-4 w-64" />
           </div>
         </div>
@@ -154,48 +153,47 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
   }
 
   const cur = res.regimes[res.current.regime];
-  const lastDay = dayToISO(a.aligned.days[a.aligned.days.length - 1]);
-
+  
   return (
-    <div className={`space-y-4 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
+    <div className={`space-y-10 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
       {intro}
       {controls}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <section aria-labelledby="cur-regime" className="rounded-lg border border-line bg-surface p-4">
-          <h3 id="cur-regime" className="text-sm text-ink-2">
-            Regime on <span className="num">{lastDay}</span>
+      <div className="grid gap-y-6 py-6 rule-tb md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <section aria-labelledby="cur-regime" className="min-w-0 md:pr-8">
+          <h3 id="cur-regime" className="text-xs text-ink-2">
+            Regime on {longDay(a.aligned.days[a.aligned.days.length - 1])}
           </h3>
-          <p className="mt-2 flex items-center gap-2">
-            <span aria-hidden className="h-3 w-3 rounded-[3px]" style={{ background: color(cur.name, cur.id) }} />
-            <span className="text-xl font-semibold">{cur.name}</span>
+          <p className="mt-2 flex items-center gap-3">
+            <span aria-hidden className="h-3 w-3 rounded-[2px]" style={{ background: color(cur.name, cur.id) }} />
+            <span className="fig text-fig text-ink">{cur.name}</span>
           </p>
-          <p className="mt-1 text-sm text-ink-2">
+          <p className="mt-2 max-w-[24rem] text-xs text-ink-3">
             The model is {pct(res.current.probability, 0)} sure. Spells like this have lasted about {Math.round(cur.expectedDuration)} trading days on average.
           </p>
         </section>
-        <section aria-labelledby="fc-regime" className="rounded-lg border border-line bg-surface p-4 md:col-span-2">
-          <h3 id="fc-regime" className="text-sm text-ink-2">
+        <section aria-labelledby="fc-regime" className="min-w-0 md:pl-8 md:shadow-[inset_1px_0_0_var(--rule)]">
+          <h3 id="fc-regime" className="text-xs text-ink-2">
             Where the model expects to be in about a month
           </h3>
-          <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          <div className="mt-5 flex h-2 gap-0.5" aria-hidden>
             {res.regimes.map((r) => (
-              <div key={r.id} style={{ width: `${res.current.forecast21d[r.id] * 100}%`, background: color(r.name, r.id) }} />
+              <div key={r.id} className="first:rounded-l-[2px] last:rounded-r-[2px]" style={{ width: `${res.current.forecast21d[r.id] * 100}%`, background: color(r.name, r.id) }} />
             ))}
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs">
             {res.regimes.map((r) => (
-              <li key={r.id} className="flex items-center gap-1.5 text-ink-2">
+              <li key={r.id} className="flex items-center gap-2 text-ink-2">
                 <span aria-hidden className="h-2.5 w-2.5 rounded-[2px]" style={{ background: color(r.name, r.id) }} />
-                {r.name} <span className="num font-medium text-ink">{pct(res.current.forecast21d[r.id], 0)}</span>
+                {r.name} <span className="num text-ink">{pct(res.current.forecast21d[r.id], 0)}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-ink-3">This rolls today's regime probabilities forward 21 trading days with the fitted transition matrix. It is a base rate, not a prediction.</p>
+          <p className="mt-2 max-w-[40rem] text-xs text-ink-3">This rolls today's regime probabilities forward 21 trading days with the fitted transition matrix. It is a base rate, not a prediction.</p>
         </section>
       </div>
 
-      <Card title={`${srcName[0].toUpperCase()}${srcName.slice(1)} coloured by detected regime`} subtitle={`Growth of ${currencySymbol()}1 on a log scale. The strip underneath shows how sure the model was on each day.`}>
+      <Card flush title={`${srcName[0].toUpperCase()}${srcName.slice(1)} coloured by detected regime`} subtitle={`Growth of ${currencySymbol()}1 on a log scale. The strip underneath shows how sure the model was on each day.`}>
         <div className="mb-2">
           <Legend items={res.regimes.map((r) => ({ color: color(r.name, r.id), label: r.name }))} />
         </div>
@@ -217,7 +215,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
               <ResponsiveContainer>
                 <LineChart accessibilityLayer={false} data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} syncId="regimes">
                   <CartesianGrid vertical={false} />
-                  <XAxis dataKey="d" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(d) => dayToISO(d).slice(0, 4)} tick={yearEdgeTick} minTickGap={40} />
+                  <XAxis dataKey="d" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(d) => dayToISO(d).slice(0, 4)} ticks={yearTicks(a.aligned.days[0], a.aligned.days[a.aligned.days.length - 1], 6)} interval={0} axisLine={false} tickLine={false} />
                   <YAxis scale="log" domain={['auto', 'auto']} tickFormatter={(v) => `${num(v, 1)}×`} width={44} />
                   <Tooltip
                     content={({ active, payload, label }) => {
@@ -257,66 +255,66 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
         </ChartFigure>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card title="How your portfolio did in each regime" className="xl:col-span-2">
+      <div className="grid gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Card title="How your portfolio did in each regime">
           <ScrollX label="Portfolio by regime">
-            <table className="w-full text-base">
+            <table className="w-full text-xs">
               <caption className="sr-only">Return, volatility and Sharpe ratio of your portfolio within each regime</caption>
               <thead>
-                <tr className="border-b border-line text-left text-sm text-ink-2">
-                  <th scope="col" className="py-2 pr-3 font-medium">
+                <tr className="border-b border-rule text-left text-ink-3">
+                  <th scope="col" className="py-2 pr-3 font-normal">
                     Regime
                   </th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                  <th scope="col" className="py-2 pl-3 text-right font-normal">
                     Share of days
                   </th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                  <th scope="col" className="py-2 pl-3 text-right font-normal">
                     Average spell
                   </th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                  <th scope="col" className="py-2 pl-3 text-right font-normal">
                     Portfolio return
                   </th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                  <th scope="col" className="py-2 pl-3 text-right font-normal">
                     Portfolio volatility
                   </th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">
+                  <th scope="col" className="py-2 pl-3 text-right font-normal">
                     Sharpe
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {perRegime.map((r) => (
-                  <tr key={r.id} className="border-b border-line last:border-0">
-                    <th scope="row" className="py-2 pr-3 text-left font-normal">
+                  <tr key={r.id} className="border-b border-rule last:border-0">
+                    <th scope="row" className="py-2.5 pr-3 text-left font-normal">
                       <span className="inline-flex items-center gap-2">
                         <span aria-hidden className="h-2.5 w-2.5 rounded-[2px]" style={{ background: color(r.name, r.id) }} />
                         {r.name}
                       </span>
                     </th>
-                    <td className="num py-2 pl-3 text-right">{pct(r.share, 0)}</td>
-                    <td className="num py-2 pl-3 text-right">{Math.round(r.expectedDuration)} days</td>
-                    <td className="num py-2 pl-3 text-right">{pct(r.portRet)}</td>
-                    <td className="num py-2 pl-3 text-right">{pct(r.portVol)}</td>
-                    <td className="num py-2 pl-3 text-right">{num(r.portSharpe)}</td>
+                    <td className="num py-2.5 pl-3 text-right">{pct(r.share, 0)}</td>
+                    <td className="num py-2.5 pl-3 text-right">{Math.round(r.expectedDuration)} days</td>
+                    <td className="num py-2.5 pl-3 text-right">{pct(r.portRet)}</td>
+                    <td className="num py-2.5 pl-3 text-right">{pct(r.portVol)}</td>
+                    <td className="num py-2.5 pl-3 text-right">{num(r.portSharpe)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </ScrollX>
-          <p className="mt-3 text-sm text-ink-2">
+          <p className="mt-4 max-w-[46rem] text-xs text-ink-3">
             Returns are yearly averages of the daily returns that fell inside each regime, so they show how the mix behaved in that kind of market rather than what a
             holder earned.
           </p>
         </Card>
-        <Card title="Transition matrix" subtitle="The chance that tomorrow's regime (columns) follows today's (rows).">
+        <Card title="Transition matrix" subtitle="The chance that tomorrow's regime (columns) follows today's (rows). The diagonal is the chance of staying put.">
           <ScrollX label="Transition matrix">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs">
               <caption className="sr-only">Daily regime transition probabilities; rows are today, columns are tomorrow</caption>
               <thead>
                 <tr>
-                  <td className="p-1.5 text-xs text-ink-3">Today, then tomorrow</td>
+                  <td className="py-2 pr-2 text-ink-3">Today, then tomorrow</td>
                   {res.regimes.map((r) => (
-                    <th key={r.id} scope="col" className="p-1.5 text-right font-medium text-ink-2">
+                    <th key={r.id} scope="col" className="py-2 pl-2 text-right font-normal text-ink-3">
                       {r.name}
                     </th>
                   ))}
@@ -324,15 +322,15 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
               </thead>
               <tbody>
                 {res.transition.map((row, i) => (
-                  <tr key={i}>
-                    <th scope="row" className="p-1.5 text-left font-medium text-ink-2">
+                  <tr key={i} className="border-t border-rule">
+                    <th scope="row" className="py-2.5 pr-2 text-left font-normal text-ink-2">
                       <span className="inline-flex items-center gap-1.5">
                         <span aria-hidden className="h-2 w-2 rounded-[2px]" style={{ background: color(res.regimes[i].name, i) }} />
                         {res.regimes[i].name}
                       </span>
                     </th>
                     {row.map((v, j) => (
-                      <td key={j} className="num rounded-[3px] p-1.5 text-right text-ink" style={{ background: `color-mix(in srgb, ${C.series[0]} ${Math.round(v * 40)}%, transparent)` }}>
+                      <td key={j} className={`num py-2.5 pl-2 text-right ${i === j ? 'font-medium text-ink' : 'text-ink-3'}`}>
                         {pct(v, 1)}
                       </td>
                     ))}

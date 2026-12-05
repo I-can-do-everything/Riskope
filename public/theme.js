@@ -22,7 +22,7 @@
     root.setAttribute('data-theme', t);
     root.setAttribute('data-theme-pref', p);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', t === 'dark' ? '#0b1320' : '#f6f7f9');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#13100e' : '#f3eee5');
   }
   apply();
   if (media) {

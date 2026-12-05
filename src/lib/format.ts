@@ -1,7 +1,10 @@
-/** toFixed, but a value that rounds to zero never shows as "-0.00". */
+/** The typographic minus, used for every negative figure on screen. */
+export const MINUS = '\u2212';
+
+/** toFixed, but a value that rounds to zero never shows as "-0.00", and negatives use a true minus. */
 const fixed = (x: number, digits: number) => {
   const s = x.toFixed(digits);
-  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;
+  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s.replace('-', MINUS);
 };
 
 export const pct = (x: number | null | undefined, digits = 1) =>
@@ -34,14 +37,18 @@ export function setMoneyCurrency(code: string) {
 export const currencySymbol = () => moneySymbol;
 
 /** Whole units; anything that rounds to zero shows as 0, never -0. */
-export const money = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '—' : moneyFmt.format(Math.abs(x) < 0.5 ? 0 : x));
+export const money = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '—' : moneyFmt.format(Math.abs(x) < 0.5 ? 0 : x).replace('-', MINUS));
 
 export const compactMoney = (x: number) => {
-  const sign = x < 0 && Math.abs(x) >= 0.5 ? '-' : '';
+  const sign = x < 0 && Math.abs(x) >= 0.5 ? MINUS : '';
   const a = Math.abs(x);
   const sym = moneySymbol.length > 1 ? `${moneySymbol} ` : moneySymbol;
   return a >= 1e6 ? `${sign}${sym}${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}${sym}${(a / 1e3).toFixed(0)}k` : `${sign}${sym}${a.toFixed(0)}`;
 };
+
+const dayFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** A day number (days since 1970-01-01) as "6 Feb 2006". */
+export const longDay = (d: number) => dayFmt.format(new Date(d * 86400000));
 
 /** Keep at most `max` evenly spaced points (always includes the last). */
 export function downsample<T>(arr: T[], max = 900): T[] {

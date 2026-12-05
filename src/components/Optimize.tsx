@@ -5,11 +5,10 @@ import type { DendroNode } from '../core/hrp';
 import { dayToISO } from '../core/series';
 import { downsample, num, pct, currencySymbol } from '../lib/format';
 import { usePalette, type ChartPalette } from '../lib/palette';
-import { Button, Card, ChartFigure, Legend, Notice, TooltipBox, ScrollX, edgeTick } from './ui';
+import { Card, ChartFigure, Hint, Legend, Notice, TooltipBox, ScrollX, yearTicks } from './ui';
 import { ReliabilityNote } from './Reliability';
 import { NOTES } from '../lib/reliability';
 
-const yearEdgeTick = edgeTick((d) => dayToISO(d).slice(0, 4));
 /** Above this many holdings, asset labels on the frontier are limited to the largest ones. */
 const LABEL_LIMIT = 10;
 /** Above this many holdings, the strategy table shows metrics and Apply before the per-asset weights. */
@@ -71,7 +70,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
   const metricHeads = (
     <>
       <th scope="col" className="py-2 pl-3 text-right font-medium">
-        CAGR
+        Annual return
       </th>
       <th scope="col" className="py-2 pl-3 text-right font-medium">
         Volatility
@@ -80,7 +79,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
         Sharpe
       </th>
       <th scope="col" className="whitespace-nowrap py-2 pl-3 text-right font-medium">
-        Max drawdown
+        Deepest fall
       </th>
       <th scope="col" className="py-2 pl-3">
         <span className="sr-only">Action</span>
@@ -97,7 +96,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       {a.maxWeightRaised && (
         <Notice tone="warn" title="The max weight was too low for this many holdings">
           With {a.symbols.length} holdings, no asset may hold less than {pct(1 / a.symbols.length, 1)} if the weights are to add up to 100%, so the optimizers used a cap
@@ -109,8 +108,9 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
         strategy below says how it did when the same method was rebalanced on past data only.
       </Notice>
 
-      <div className="grid gap-4 xl:grid-cols-5">
+      <div className="grid gap-x-12 gap-y-10 xl:grid-cols-5">
         <Card
+          flush
           title="Efficient frontier"
           subtitle={`The best expected return for each level of volatility without short selling${a.maxWeightUsed < 1 ? `, with no asset above ${pct(a.maxWeightUsed, 0)}` : ''}. Click a strategy dot to compare it below.`}
           className="xl:col-span-3"
@@ -141,16 +141,18 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
           >
             <ResponsiveContainer>
               <ScatterChart accessibilityLayer={false} margin={{ top: 10, right: 24, left: 0, bottom: 16 }}>
-                <CartesianGrid />
+                <CartesianGrid vertical={false} />
                 <XAxis
                   type="number"
+                  axisLine={false}
+                  tickLine={false}
                   dataKey="x"
                   name="Volatility"
                   tickFormatter={(v) => pct(v, 0)}
                   domain={[0, 'auto']}
-                  label={{ value: 'Volatility per year', position: 'insideBottom', offset: -12, fill: C.ink2, fontSize: 12, className: 'axis-title' }}
+                  label={{ value: 'Volatility per year', position: 'insideBottom', offset: -12, fill: C.ink3, fontSize: 12, className: 'axis-title' }}
                 />
-                <YAxis type="number" dataKey="y" name="Return" tickFormatter={(v) => pct(v, 0)} width={48} />
+                <YAxis type="number" dataKey="y" name="Return" tickFormatter={(v) => pct(v, 0)} width={48} axisLine={false} tickLine={false} />
                 <ZAxis range={[64, 64]} />
                 <Tooltip
                   cursor={{ strokeDasharray: '3 3' }}
@@ -170,7 +172,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
                   }}
                 />
                 <Scatter data={frontier} line={{ stroke: FRONT, strokeWidth: 1.5 }} fill={FRONT} shape={() => <g />} isAnimationActive={false} />
-                <Scatter data={assets} fill={C.neutral} isAnimationActive={false} label={{ dataKey: 'tag', position: 'right', fill: C.ink2, fontSize: 11, stroke: C.surface, strokeWidth: 3, paintOrder: 'stroke' }} />
+                <Scatter data={assets} fill={C.neutral} isAnimationActive={false} label={{ dataKey: 'tag', position: 'right', fill: C.ink2, fontSize: 12, fontFamily: 'IBM Plex Mono, monospace', stroke: C.surface, strokeWidth: 3, paintOrder: 'stroke' }} />
                 <Scatter
                   // drawn last = on top: the selected strategy, then your portfolio above everything
                   data={[...strategies].sort((p, q) => (p.key === 'current' ? 2 : p.key === selected ? 1 : 0) - (q.key === 'current' ? 2 : q.key === selected ? 1 : 0))}
@@ -178,12 +180,15 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
                   shape={(props: any) => {
                     const isCur = props.payload.key === 'current';
                     const isSel = props.payload.key === selected;
+                    // The two labelled dots take opposite sides, so their labels never sit on each other or on the dots between them.
+                    const curY = strategies.find((p) => p.key === 'current')?.y ?? 0;
+                    const below = isCur ? props.payload.y < (strategies.find((p) => p.key === selected)?.y ?? -Infinity) : props.payload.y <= curY;
                     return (
                       <g className="cursor-pointer" onClick={() => setSelected(props.payload.key)}>
                         <circle cx={props.cx} cy={props.cy} r={12} fill="transparent" />
                         <circle cx={props.cx} cy={props.cy} r={isSel || isCur ? 6 : 4.5} fill={isCur ? YOURS : STRAT} stroke={C.surface} strokeWidth={2} />
                         {(isSel || isCur) && (
-                          <text x={props.cx + 10} y={props.cy - 9} fill={C.ink} fontSize={12} fontWeight={500} stroke={C.surface} strokeWidth={3} paintOrder="stroke">
+                          <text x={props.cx + 10} y={below ? props.cy + 19 : props.cy - 9} fill={C.ink} fontSize={13} fontWeight={500} fontFamily="IBM Plex Sans, sans-serif" stroke={C.surface} strokeWidth={3} paintOrder="stroke">
                             {props.payload.label}
                           </text>
                         )}
@@ -196,21 +201,21 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
           </ChartFigure>
         </Card>
 
-        <Card title="HRP cluster tree" subtitle="Assets that move together are joined low in the tree. HRP splits money between clusters first, then within them." className="xl:col-span-2">
+        <Card flush title="HRP cluster tree" subtitle="Assets that move together join low in the tree. HRP splits money between clusters first, then within them." className="xl:col-span-2">
           <Dendrogram tree={a.hrpTree} symbols={a.symbols} weights={a.strategies.find((s) => s.key === 'hrp')!.weights} C={C} />
         </Card>
       </div>
 
       <Card
         title="Allocation strategies"
-        subtitle={`Pick a strategy to compare it with your portfolio below. Apply copies its weights into your portfolio and returns you to the overview.${wide ? ' With this many holdings the weights come after the results; scroll the table sideways to see them.' : ''}`}
+        subtitle={`Pick one to compare it with your portfolio below. Apply copies its weights into your portfolio and opens the overview.${wide ? ' With this many holdings the weights come after the results; scroll sideways to see them.' : ''}`}
       >
         <ScrollX label="Allocation strategies">
-          <table className="w-full text-base">
+          <table className="w-full text-xs">
             <caption className="sr-only">Weights and backtest results of each allocation strategy</caption>
             <thead>
-              <tr className="border-b border-line text-left text-sm text-ink-2">
-                <th scope="col" className={`py-2 pl-2 pr-3 font-medium ${wide ? 'sticky left-0 z-10 bg-surface' : ''}`}>
+              <tr className="text-left text-ink-3 shadow-[inset_0_-1px_0_var(--rule-2)] [&_th]:font-normal">
+                <th scope="col" className={`py-2 pl-2 pr-3 ${wide ? 'sticky left-0 z-10 bg-paper' : ''}`}>
                   Strategy
                 </th>
                 {!wide && weightHeads}
@@ -221,46 +226,51 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
             <tbody>
               {a.strategies.map((s) => {
                 const isSel = selected === s.key;
-                const rowBg = isSel ? 'bg-accent-soft' : 'bg-surface';
+                const rowBg = isSel ? 'bg-paper-2' : 'bg-paper';
                 const weights = s.weights.map((w, i) => (
-                  <td key={a.symbols[i]} className="num px-2 py-2 text-right align-top text-sm">
+                  <td key={a.symbols[i]} className="num px-2 py-3 text-right align-middle">
                     <div className={w < 0.005 ? 'text-ink-3' : ''}>{pct(w, 0)}</div>
-                    <div className="ml-auto mt-1 h-1 w-10 rounded-full bg-surface-2" aria-hidden>
-                      <div className="h-1 rounded-full" style={{ width: `${w * 100}%`, background: C.series[0] }} />
+                    <div className="ml-auto mt-1 h-0.5 w-10 bg-[var(--rule)]" aria-hidden>
+                      <div className="h-0.5" style={{ width: `${w * 100}%`, background: C.ink2 }} />
                     </div>
                   </td>
                 ));
                 const metrics = (
                   <>
-                    <td className="num py-2 pl-3 text-right align-top">{pct(s.metrics.cagr)}</td>
-                    <td className="num py-2 pl-3 text-right align-top">{pct(s.metrics.volatility)}</td>
-                    <td className="num py-2 pl-3 text-right align-top">
+                    <td className="num py-3 pl-3 text-right align-middle">{pct(s.metrics.cagr)}</td>
+                    <td className="num py-3 pl-3 text-right align-middle">{pct(s.metrics.volatility)}</td>
+                    <td className="num py-3 pl-3 text-right align-middle">
                       {num(s.metrics.sharpe)}
-                      {s.metrics.sharpe === bestSharpe && <span className="block font-sans text-xs text-good">highest</span>}
+                      {s.metrics.sharpe === bestSharpe && <span className="sr-only"> (the highest)</span>}
+                      {s.metrics.sharpe === bestSharpe && <span aria-hidden className="ml-1 font-sans text-ink-3">high</span>}
                     </td>
-                    <td className="num py-2 pl-3 text-right align-top">{pct(s.metrics.maxDrawdown)}</td>
-                    <td className={`py-2 pl-3 text-right align-top ${wide ? 'pr-3' : 'pr-2'}`}>
+                    <td className="num py-3 pl-3 text-right align-middle">{pct(s.metrics.maxDrawdown)}</td>
+                    <td className={`py-3 pl-3 text-right align-middle ${wide ? 'pr-3' : 'pr-2'}`}>
                       {s.key === 'current' ? (
-                        <span className="text-xs text-ink-3">Current</span>
+                        <span className="text-ink-3">Current</span>
                       ) : (
-                        <Button size="sm" onClick={() => onApply(s.weights, s.name)} aria-label={`Apply ${s.name} weights to your portfolio`}>
+                        <button
+                          type="button"
+                          onClick={() => onApply(s.weights, s.name)}
+                          aria-label={`Apply ${s.name} weights to your portfolio`}
+                          className="link inline-flex h-8 items-center font-medium"
+                        >
                           Apply
-                        </Button>
+                        </button>
                       )}
                     </td>
                   </>
                 );
                 return (
-                  <tr key={s.key} className={`border-b border-line last:border-0 ${isSel ? 'bg-accent-soft' : 'hover:bg-surface-2'}`}>
-                    <th scope="row" className={`py-2 pl-2 pr-3 text-left font-normal ${wide ? `sticky left-0 z-10 ${rowBg}` : ''}`}>
-                      <label className="flex cursor-pointer items-start gap-2.5">
-                        <input type="radio" name="compare-strategy" className="mt-1 h-4 w-4 shrink-0" checked={isSel} onChange={() => setSelected(s.key)} />
-                        <span className={wide ? 'w-[11rem]' : 'min-w-[12rem]'}>
-                          <span className="block font-medium text-ink">{s.name}</span>
-                          <span className="block text-xs text-ink-2">{s.description}</span>
-                          {NOTES.strategy(s.key) && <span className="mt-0.5 block text-xs text-ink-3">{NOTES.strategy(s.key)}</span>}
-                        </span>
-                      </label>
+                  <tr key={s.key} className={`transition-colors [&+&]:shadow-[inset_0_1px_0_var(--rule)] ${isSel ? 'bg-paper-2' : 'hover:bg-paper-2/60'}`}>
+                    <th scope="row" className={`py-1 pl-2 pr-3 text-left font-normal ${wide ? `sticky left-0 z-10 ${rowBg}` : ''}`}>
+                      <span className={`flex items-center gap-1 ${wide ? 'w-[13rem]' : 'min-w-[14rem]'}`}>
+                        <label className="flex min-h-10 cursor-pointer items-center gap-3">
+                          <input type="radio" name="compare-strategy" className="h-4 w-4 shrink-0" checked={isSel} onChange={() => setSelected(s.key)} />
+                          <span className="text-base text-ink">{s.name}</span>
+                        </label>
+                        <Hint label={s.name} text={[s.description, NOTES.strategy(s.key)].filter(Boolean).join(' ')} />
+                      </span>
                     </th>
                     {!wide && weights}
                     {metrics}
@@ -275,7 +285,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
 
       <ReliabilityNote>{NOTES.optimizeBanner}</ReliabilityNote>
 
-      <Card title={`Your portfolio against ${sel.name}`} subtitle={`Growth of ${currencySymbol()}1 with the same rebalancing and costs. The vertical scale is logarithmic.`}>
+      <Card title={`Your portfolio against ${sel.name}`} subtitle={`${sel.key === 'current' ? '' : `${sel.description} `}Growth of ${currencySymbol()}1 with the same rebalancing and costs, on a log scale.`}>
         <div className="mb-2">
           <Legend
             items={[
@@ -300,8 +310,8 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
           <ResponsiveContainer>
             <LineChart accessibilityLayer={false} data={compare} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="d" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(d) => dayToISO(d).slice(0, 4)} tick={yearEdgeTick} minTickGap={40} />
-              <YAxis scale="log" domain={['auto', 'auto']} tickFormatter={(v) => `${num(v, 1)}×`} width={44} />
+              <XAxis dataKey="d" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(d) => dayToISO(d).slice(0, 4)} ticks={yearTicks(a.aligned.days[0], a.aligned.days[a.aligned.days.length - 1], 6)} interval={0} axisLine={false} tickLine={false} />
+              <YAxis scale="log" domain={['auto', 'auto']} tickFormatter={(v) => `${num(v, 1)}×`} width={48} axisLine={false} tickLine={false} />
               <Tooltip
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
@@ -363,21 +373,21 @@ function Dendrogram({ tree, symbols, weights, C }: { tree: DendroNode; symbols: 
       <ScrollX label="HRP cluster tree">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-64 w-full sm:h-72" style={{ minWidth: Math.round(W * 0.9) }} role="img" aria-label={`Cluster tree. Leaf order: ${order.map((i) => `${symbols[i]} ${pct(weights[i], 0)}`).join(', ')}.`}>
           {lines.map((l, i) => (
-            <path key={i} d={l.d} fill="none" stroke={C.series[0]} strokeWidth={2} strokeLinejoin="round" />
+            <path key={i} d={l.d} fill="none" stroke={C.ink2} strokeWidth={1.5} strokeLinejoin="round" />
           ))}
           {order.map((leaf) => (
             <g key={leaf}>
               <text x={xOf.get(leaf)} y={H - padB + 16} textAnchor="middle" fill={C.ink} fontSize={fs} fontFamily="IBM Plex Mono, monospace" fontWeight={500}>
                 {symbols[leaf]}
               </text>
-              <text x={xOf.get(leaf)} y={H - padB + 32} textAnchor="middle" fill={C.ink2} fontSize={fs - 1} fontFamily="IBM Plex Mono, monospace">
+              <text x={xOf.get(leaf)} y={H - padB + 32} textAnchor="middle" fill={C.ink3} fontSize={fs} fontFamily="IBM Plex Mono, monospace">
                 {pct(weights[leaf], 0)}
               </text>
             </g>
           ))}
         </svg>
       </ScrollX>
-      <figcaption className="mt-2 text-sm text-ink-2">
+      <figcaption className="mt-4 text-xs text-ink-2">
         Read the tree from the bottom: the lower two assets join, the more alike they have moved. The figure under each ticker is its HRP weight; {symbols[top]} gets the
         most at {pct(weights[top], 0)}.
       </figcaption>

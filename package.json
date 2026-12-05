@@ -12,6 +12,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "data": "tsx scripts/fetch-data.ts",
+    "landing:figures": "tsx scripts/landing/figures.ts",
     "eval": "tsx scripts/eval/run.ts",
     "eval:data": "tsx scripts/eval/fetch.ts",
     "symbols": "python3 -I scripts/symbols/build_symbols.py",
@@ -28,6 +29,7 @@
     "fintech"
   ],
   "dependencies": {
+    "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "lucide-react": "^1.87.0",

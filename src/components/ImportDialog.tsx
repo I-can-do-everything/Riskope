@@ -169,12 +169,12 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
       }}
     >
       <form onSubmit={apply} className="flex max-h-[calc(100vh-4rem)] flex-col" noValidate>
-        <div className="flex items-start justify-between gap-4 border-b border-line p-5 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-rule px-6 pb-5 pt-6">
           <div className="min-w-0">
-            <h2 id="import-title" className="text-lg font-semibold">
+            <h2 id="import-title" className="serif text-fig text-ink">
               Import holdings
             </h2>
-            <p className="mt-1 text-sm text-ink-2">
+            <p className="mt-2 max-w-[40rem] text-xs text-ink-2">
               {parsed ? (
                 <>
                   Read <span className="num text-ink">{file?.name}</span> as {FORMAT_LABELS[parsed.format]}. Check the tickers and weights
@@ -189,12 +189,12 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
               )}
             </p>
           </div>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="Cancel the import" className="-mr-1 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink">
+          <button type="button" onClick={() => ref.current?.close()} aria-label="Cancel the import" className="-mr-2 -mt-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-paper-2 hover:text-ink">
             <X size={18} aria-hidden />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           {error && (
             <div role="alert">
               <Notice tone="error" title="Nothing was imported">
@@ -222,26 +222,26 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
               )}
 
               <ScrollX label="Positions found in the file">
-                <table className="w-full min-w-[36rem] text-sm">
+                <table className="w-full min-w-[36rem] text-xs">
                   <caption className="sr-only">Positions found in the file. Untick a row to leave it out, or edit its ticker.</caption>
                   <thead>
-                    <tr className="border-b border-line text-left text-xs text-ink-2">
-                      <th scope="col" className="w-10 py-2 pr-2 font-medium">
+                    <tr className="border-b border-rule text-left text-ink-3">
+                      <th scope="col" className="w-10 py-2 pr-2 font-normal">
                         Use
                       </th>
-                      <th scope="col" className="py-2 pr-3 font-medium">
+                      <th scope="col" className="py-2 pr-3 font-normal">
                         Ticker
                       </th>
-                      <th scope="col" className="py-2 pr-3 font-medium">
+                      <th scope="col" className="py-2 pr-3 font-normal">
                         Name
                       </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
+                      <th scope="col" className="py-2 pr-3 text-right font-normal">
                         Shares
                       </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
+                      <th scope="col" className="py-2 pr-3 text-right font-normal">
                         Value
                       </th>
-                      <th scope="col" className="py-2 text-right font-medium">
+                      <th scope="col" className="py-2 text-right font-normal">
                         Weight
                       </th>
                     </tr>
@@ -266,19 +266,19 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                                   : '—';
                       const problem = r.include ? (bad ? 'Use 1 to 15 letters, digits, dots or dashes.' : w?.problem) : undefined;
                       return (
-                        <tr key={i} className={`border-b border-line align-top ${r.include ? '' : 'text-ink-3'}`}>
-                          <td className="py-1.5 pr-2">
+                        <tr key={i} className={`border-b border-rule align-top ${r.include ? '' : 'text-ink-3'}`}>
+                          <td className="py-2 pr-2">
                             <input
                               type="checkbox"
-                              className="mt-1.5 h-4 w-4 accent-[var(--accent)]"
+                              className="mt-2 h-4 w-4 accent-[var(--ink)]"
                               checked={r.include}
                               aria-label={`Include ${r.symbol || r.pos.raw}`}
                               onChange={(e) => update(i, { include: e.target.checked })}
                             />
                           </td>
-                          <td className="py-1.5 pr-3">
+                          <td className="py-2 pr-3">
                             <input
-                              className="num h-8 w-28 rounded-md border border-field bg-surface px-2 text-sm text-ink hover:border-line-strong focus:border-accent aria-[invalid=true]:border-bad"
+                              className="num h-8 w-28 rounded-md border border-field bg-paper-3 px-2 text-xs text-ink hover:border-ink-3 focus:border-brand aria-[invalid=true]:border-bad"
                               value={r.symbol}
                               aria-label={`Ticker for ${r.pos.description || r.pos.raw}`}
                               aria-invalid={bad ? true : undefined}
@@ -293,13 +293,13 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                               </p>
                             )}
                           </td>
-                          <td className="py-1.5 pr-3 text-ink-2">
+                          <td className="py-2 pr-3 text-ink-2">
                             <span className="line-clamp-2">{r.pos.description || '—'}</span>
                             {r.pos.note && <span className="mt-0.5 block text-xs text-ink-3">{r.pos.note}</span>}
                           </td>
-                          <td className="num py-1.5 pr-3 text-right">{qty(r.pos.quantity)}</td>
-                          <td className="num py-1.5 pr-3 text-right">{shownValue}</td>
-                          <td className="num py-1.5 text-right">{r.include && w && w.pct > 0 ? `${w.pct.toFixed(1)}%` : '—'}</td>
+                          <td className="num py-2 pr-3 text-right">{qty(r.pos.quantity)}</td>
+                          <td className="num py-2 pr-3 text-right">{shownValue}</td>
+                          <td className="num py-2 text-right">{r.include && w && w.pct > 0 ? `${w.pct.toFixed(1)}%` : '—'}</td>
                         </tr>
                       );
                     })}
@@ -332,8 +332,8 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
               )}
 
               {parsed.skipped.length > 0 && (
-                <details className="group mt-4 rounded-md border border-line">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+                <details className="group mt-5 rule-tb">
+                  <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 py-2 text-xs font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
                     <span>
                       {parsed.skipped.length.toLocaleString('en-US')} {parsed.skipped.length === 1 ? 'row was' : 'rows were'} left out
                       {skippedValue.length > 0 && ', including cash, which Riskope does not model as an asset'}
@@ -341,9 +341,9 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                     <span className="text-xs text-ink-3 group-open:hidden">Show</span>
                     <span className="hidden text-xs text-ink-3 group-open:inline">Hide</span>
                   </summary>
-                  <ul className="divide-y divide-line border-t border-line">
+                  <ul className="divide-y divide-rule border-t border-rule pb-1">
                     {parsed.skipped.slice(0, SKIPPED_SHOWN).map((s, i) => (
-                      <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-1.5 text-sm">
+                      <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 text-xs">
                         <span className="num text-ink">{s.label}</span>
                         <span className="text-xs text-ink-2">
                           {SKIP_TEXT[s.reason]}
@@ -352,7 +352,7 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                       </li>
                     ))}
                     {parsed.skipped.length > SKIPPED_SHOWN && (
-                      <li className="px-3 py-1.5 text-xs text-ink-2">and {(parsed.skipped.length - SKIPPED_SHOWN).toLocaleString('en-US')} more rows</li>
+                      <li className="py-2 text-xs text-ink-2">and {(parsed.skipped.length - SKIPPED_SHOWN).toLocaleString('en-US')} more rows</li>
                     )}
                   </ul>
                 </details>
@@ -361,7 +361,7 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line p-4">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-rule px-6 py-4">
           <p className="mr-auto text-xs text-ink-3">The file is read in this browser tab and is not uploaded anywhere.</p>
           <Button variant="ghost" onClick={() => ref.current?.close()}>
             Cancel

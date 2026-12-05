@@ -1,247 +1,373 @@
 @import 'tailwindcss';
 
 /*
- * Riskope design system.
+ * Riskope design system: the editorial risk desk.
  *
- * Semantic colour tokens live as plain CSS custom properties so they can switch
- * with the theme; Tailwind utilities (bg-surface, text-ink-2, border-line, ...)
- * read them through the `@theme inline` block below.
+ * Bone paper, near-black ink and one oxblood that marks identity and the single primary
+ * action of each view. Separation comes from three paper tones and hairline rules rather
+ * than boxes. Newsreader (roman only) sets headlines and big figures, IBM Plex Sans the
+ * interface, IBM Plex Mono tickers, dates, ticks and every column of numbers.
  *
- * Theme resolution: public/theme.js sets <html data-theme="light|dark"> before
- * first paint. Without JavaScript the prefers-color-scheme block still applies.
+ * Colour tokens are plain custom properties so they switch with the theme; Tailwind
+ * utilities (bg-paper-2, text-ink-3, border-rule, ...) read them through @theme inline.
+ * public/theme.js sets <html data-theme> before first paint; without JavaScript the
+ * prefers-color-scheme block applies.
  *
- * Contrast (WCAG 2.2), measured against bg / surface / surface-2:
- *   light ink 16.1 / 17.3 / 15.3, ink-2 8.1 / 8.7 / 7.7, ink-3 5.4 / 5.8 / 5.1,
- *         accent 5.4 / 5.8 / 5.1, line-strong >= 3.2, field (input and select
- *         borders) 3.3 on surface and 3.1 on bg, so form controls meet the 3:1 non-text rule
- *   dark  ink 15.5 / 14.4 / 12.7, ink-2 9.7 / 9.0 / 7.9, ink-3 6.5 / 6.1 / 5.3,
- *         accent 9.1 / 8.5 / 7.4, line-strong >= 3.2
- * Chart palette validated with the dataviz validate_palette.js (see src/lib/palette.ts).
+ * Contrast (WCAG 2.2), measured on paper / paper-2 / paper-3:
+ *   light ink 15.7 / 14.3 / 16.9, ink-2 6.5 / 6.0 / 7.0, ink-3 5.2 / 4.7 / 5.6,
+ *         brand 8.7 / 8.0 / 9.4, field (input boundaries) 3.3 / 3.1 / 3.6,
+ *         warn 5.3, bad 5.7, good 5.3 on paper
+ *   dark  ink 15.3 / 14.4 / 13.4, ink-2 7.1 / 6.7 / 6.3, ink-3 5.2 / 4.9 / 4.6,
+ *         brand 5.8 / 5.5 / 5.1, field 3.8 / 3.6 / 3.3
+ * The brand colour never encodes data, gains or losses. Chart colours live in
+ * src/lib/palette.ts and are validated with the dataviz validate_palette.js.
  */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #eef1f5;
-  --line: #dde2e9;
-  --line-strong: #7b8698;
-  --field: #848e9f;
-  --ink: #0f1b2d;
-  --ink-2: #3f4c60;
-  --ink-3: #5b6677;
-  --accent: #a64b06;
-  --accent-hover: #8c3f05;
-  --accent-ink: #ffffff;
-  --accent-soft: #fbf1e6;
-  --focus: #a64b06;
-  --good: #17743a;
-  --warn: #9a5b00;
-  --bad: #c0362c;
-  --good-soft: #e8f4ec;
-  --warn-soft: #fbf3e2;
-  --bad-soft: #fbeceb;
-  --grid: #e6e9ee;
-  --axis: #c3c9d3;
-  --shadow-pop: 0 1px 2px rgb(15 27 45 / 0.06), 0 8px 24px rgb(15 27 45 / 0.1);
+  --paper: #f3eee5;
+  --paper-2: #ebe4d7;
+  --paper-3: #faf7f1;
+  --ink: #1a1512;
+  --ink-2: #5c534b;
+  --ink-3: #6b625a;
+  --rule: rgb(26 21 18 / 0.13);
+  --rule-2: rgb(26 21 18 / 0.26);
+  --field: #8a8077;
+  --brand: #7d1d2c;
+  --brand-hover: #661624;
+  --on-brand: #f6f1e9;
+  --focus: #7d1d2c;
+  --band: #7d1d2c;
+  --band-ink: #f6f1e9;
+  --band-ink-2: #e7c9cd;
+  --band-line: rgb(246 241 233 / 0.78);
+  --foot: #1a1512;
+  --foot-ink: #ece6dc;
+  --foot-ink-2: #a89d92;
+  --foot-rule: rgb(236 230 220 / 0.14);
+  /* status: always with an icon and words, never colour alone */
+  --good: #2c6e46;
+  --warn: #8a5600;
+  --bad: #b3261e;
+  /* chart chrome */
+  --grid: rgb(26 21 18 / 0.08);
+  --axis: rgb(26 21 18 / 0.32);
+  --s1: #2a5f9e;
+  --s2: #b8741a;
+  --s3: #16866a;
+  --s4: #7a5aa8;
+  --neutral: #8a8077;
+  --shadow-pop: 0 0 0 1px rgb(26 21 18 / 0.1), 0 16px 48px -16px rgb(60 30 20 / 0.3);
+  --shadow-frame: 0 1px 0 rgb(26 21 18 / 0.04), 0 24px 64px -24px rgb(60 30 20 / 0.28);
+  --scrim: rgb(26 21 18 / 0.42);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b1320;
-  --surface: #111b2b;
-  --surface-2: #1a263a;
-  --line: #243149;
-  --line-strong: #64738c;
-  --field: #64738c;
-  --ink: #e6ebf2;
-  --ink-2: #b0bccd;
-  --ink-3: #8c9ab0;
-  --accent: #f5a524;
-  --accent-hover: #f7b54d;
-  --accent-ink: #0b1320;
-  --accent-soft: #2a2416;
-  --focus: #f5a524;
-  --good: #4cc38a;
-  --warn: #f0b44c;
-  --bad: #ff7b72;
-  --good-soft: #13291f;
-  --warn-soft: #2b2312;
-  --bad-soft: #2e1a1c;
-  --grid: #1d2940;
-  --axis: #3a4862;
-  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+  --paper: #13100e;
+  --paper-2: #1b1714;
+  --paper-3: #221d1a;
+  --ink: #ece6dc;
+  --ink-2: #a89d92;
+  --ink-3: #8f847a;
+  --rule: rgb(236 230 220 / 0.11);
+  --rule-2: rgb(236 230 220 / 0.22);
+  --field: #776d63;
+  --brand: #e0687a;
+  --brand-hover: #e8828f;
+  --on-brand: #13100e;
+  --focus: #e0687a;
+  --band: #3b1018;
+  --band-ink: #f3e4e0;
+  --band-ink-2: #d9a9b0;
+  --band-line: rgb(243 228 224 / 0.7);
+  --foot: #0b0908;
+  --foot-ink: #ece6dc;
+  --foot-ink-2: #a89d92;
+  --foot-rule: rgb(236 230 220 / 0.1);
+  --good: #6cc08c;
+  --warn: #e0a640;
+  --bad: #f08a76;
+  --grid: rgb(236 230 220 / 0.07);
+  --axis: rgb(236 230 220 / 0.3);
+  --s1: #5a94da;
+  --s2: #c98d2a;
+  --s3: #25a07f;
+  --s4: #9d7fd9;
+  --neutral: #6f665d;
+  --shadow-pop: 0 0 0 1px rgb(236 230 220 / 0.08), 0 16px 48px -16px rgb(0 0 0 / 0.75);
+  --shadow-frame: 0 0 0 1px rgb(236 230 220 / 0.06), 0 24px 64px -24px rgb(0 0 0 / 0.7);
+  --scrim: rgb(0 0 0 / 0.6);
 }
 
 /* No-JS fallback: follow the operating system. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --bg: #0b1320;
-    --surface: #111b2b;
-    --surface-2: #1a263a;
-    --line: #243149;
-    --line-strong: #64738c;
-  --field: #64738c;
-    --ink: #e6ebf2;
-    --ink-2: #b0bccd;
-    --ink-3: #8c9ab0;
-    --accent: #f5a524;
-    --accent-hover: #f7b54d;
-    --accent-ink: #0b1320;
-    --accent-soft: #2a2416;
-    --focus: #f5a524;
-    --good: #4cc38a;
-    --warn: #f0b44c;
-    --bad: #ff7b72;
-    --good-soft: #13291f;
-    --warn-soft: #2b2312;
-    --bad-soft: #2e1a1c;
-    --grid: #1d2940;
-    --axis: #3a4862;
-    --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+    --paper: #13100e;
+    --paper-2: #1b1714;
+    --paper-3: #221d1a;
+    --ink: #ece6dc;
+    --ink-2: #a89d92;
+    --ink-3: #8f847a;
+    --rule: rgb(236 230 220 / 0.11);
+    --rule-2: rgb(236 230 220 / 0.22);
+    --field: #776d63;
+    --brand: #e0687a;
+    --brand-hover: #e8828f;
+    --on-brand: #13100e;
+    --focus: #e0687a;
+    --band: #3b1018;
+    --band-ink: #f3e4e0;
+    --band-ink-2: #d9a9b0;
+    --band-line: rgb(243 228 224 / 0.7);
+    --foot: #0b0908;
+    --good: #6cc08c;
+    --warn: #e0a640;
+    --bad: #f08a76;
+    --grid: rgb(236 230 220 / 0.07);
+    --axis: rgb(236 230 220 / 0.3);
+    --s1: #5a94da;
+    --s2: #c98d2a;
+    --s3: #25a07f;
+    --s4: #9d7fd9;
+    --neutral: #6f665d;
+    --shadow-pop: 0 0 0 1px rgb(236 230 220 / 0.08), 0 16px 48px -16px rgb(0 0 0 / 0.75);
+    --shadow-frame: 0 0 0 1px rgb(236 230 220 / 0.06), 0 24px 64px -24px rgb(0 0 0 / 0.7);
+    --scrim: rgb(0 0 0 / 0.6);
   }
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-field: var(--field);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-soft: var(--accent-soft);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-field: var(--field);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
   --color-focus: var(--focus);
+  --color-band: var(--band);
+  --color-band-ink: var(--band-ink);
+  --color-band-ink-2: var(--band-ink-2);
+  --color-foot: var(--foot);
+  --color-foot-ink: var(--foot-ink);
+  --color-foot-ink-2: var(--foot-ink-2);
+  --color-foot-rule: var(--foot-rule);
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --color-good-soft: var(--good-soft);
-  --color-warn-soft: var(--warn-soft);
-  --color-bad-soft: var(--bad-soft);
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-neutral: var(--neutral);
 }
 
 @theme {
+  --font-serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
   --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Type scale: 12 / 13 / 14 / 16 / 18 / 22 / 28 / 36 px. Nothing in the UI goes below 12px. */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1.125rem;
+  /*
+   * Three sizes in the app: 13 for labels, meta and table figures, 15 for interface text
+   * and section titles, 36 Newsreader for the page title and headline figures. The old
+   * utility names collapse onto them so no view can drift into a fourth size.
+   */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.25rem;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.375rem;
-  --text-md: 1rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-md: 0.9375rem;
   --text-md--line-height: 1.5rem;
-  --text-lg: 1.125rem;
-  --text-lg--line-height: 1.625rem;
-  --text-xl: 1.375rem;
-  --text-xl--line-height: 1.875rem;
-  --text-2xl: 1.75rem;
-  --text-2xl--line-height: 2.25rem;
-  --text-3xl: 2.25rem;
-  --text-3xl--line-height: 2.75rem;
+  --text-lg: 0.9375rem;
+  --text-lg--line-height: 1.5rem;
+  --text-fig: 2.25rem;
+  --text-fig--line-height: 2.5rem;
+  --text-fig--letter-spacing: -0.02em;
 
-  /* Radius scale: controls 4px, cards 6px, larger panels 8px. */
-  --radius-sm: 3px;
+  /* Landing scale: 13, 17/28 body, 32/40 questions, 56/60 sections, 80 closing, 104 hero. */
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.75rem;
+  --text-q: 2rem;
+  --text-q--line-height: 2.5rem;
+  --text-q--letter-spacing: -0.015em;
+  --text-h2: 3.5rem;
+  --text-h2--line-height: 3.75rem;
+  --text-h2--letter-spacing: -0.025em;
+  --text-close: 5rem;
+  --text-close--line-height: 5rem;
+  --text-close--letter-spacing: -0.03em;
+  --text-hero: 6.5rem;
+  --text-hero--line-height: 6.5rem;
+  --text-hero--letter-spacing: -0.03em;
+
+  /* Radii: 4px on controls, 8px on the product frame and dialogs only. */
+  --radius-sm: 2px;
   --radius-md: 4px;
-  --radius-lg: 6px;
+  --radius-lg: 4px;
   --radius-xl: 8px;
 
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --default-transition-duration: 150ms;
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    background: var(--paper);
   }
-  /* The app has a sticky header (3.5rem) and a sticky tab bar (2.5rem) and can show an
-     undo bar at the bottom. Scroll padding keeps a focused control clear of all three
-     when the browser scrolls it into view (WCAG 2.4.11 Focus Not Obscured). */
+  /* The app header (3.5rem, plus the mobile tab row) and the undo toast stay on screen,
+     so scroll padding keeps a focused control clear of them (WCAG 2.4.11). */
   html.app-page {
-    scroll-padding-top: calc(3.5rem + 2.75rem + 8px);
+    scroll-padding-top: calc(3.5rem + 8px);
     scroll-padding-bottom: 5rem;
   }
+  @media (max-width: 1023px) {
+    html.app-page {
+      scroll-padding-top: calc(6.5rem + 8px);
+    }
+  }
   body {
-    background: var(--bg);
+    background: var(--paper);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
+    font-synthesis: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  /* Never italics, anywhere. */
+  em,
+  i,
+  cite,
+  dfn,
+  address {
+    font-style: normal;
   }
   h1,
   h2,
   h3,
   h4 {
     text-wrap: balance;
+    font-style: normal;
   }
   p {
     text-wrap: pretty;
   }
-  /* One focus treatment everywhere: a 2px ring offset from the control. */
+  /* One focus treatment everywhere: a 2px brand ring offset from the control. */
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: 2px;
   }
   ::selection {
-    background: color-mix(in srgb, var(--accent) 28%, transparent);
-  }
-  input[type='range'] {
-    accent-color: var(--accent);
+    background: color-mix(in srgb, var(--brand) 22%, transparent);
   }
   input[type='checkbox'],
   input[type='radio'] {
-    accent-color: var(--accent);
+    accent-color: var(--ink);
   }
   [hidden] {
     display: none !important;
   }
+  ::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
 }
 
 @layer components {
-  /* Figures: tabular so columns of numbers line up. */
+  .serif {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-style: normal;
+    letter-spacing: -0.015em;
+    font-optical-sizing: auto;
+  }
+  /* Headline figures: Newsreader with lining, tabular digits. */
+  .fig {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-style: normal;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: -0.02em;
+    font-optical-sizing: auto;
+  }
+  /* Columns of numbers, tickers and dates. */
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum' 1, 'zero' 0;
+    letter-spacing: 0;
   }
   .label {
     font-size: var(--text-xs);
-    line-height: var(--text-xs--line-height);
+    line-height: 1rem;
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+  .kicker {
+    font-size: 0.8125rem;
+    line-height: 1rem;
     font-weight: 500;
-    color: var(--ink-2);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .link {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--rule-2);
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    transition: text-decoration-color 160ms;
+  }
+  .link:hover {
+    text-decoration-color: var(--brand);
   }
   .skip-link {
     position: absolute;
     left: 0.75rem;
     top: -4rem;
     z-index: 100;
-    padding: 0.5rem 0.875rem;
+    padding: 0.5rem 1rem;
     border-radius: var(--radius-md);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-weight: 600;
+    background: var(--brand);
+    color: var(--on-brand);
+    font-weight: 500;
   }
   .skip-link:focus {
     top: 0.75rem;
   }
+  /* Hairline rules drawn as inset shadows, so they never shift layout. */
+  .rule-t {
+    box-shadow: inset 0 1px 0 var(--rule);
+  }
+  .rule-t2 {
+    box-shadow: inset 0 1px 0 var(--rule-2);
+  }
+  .rule-b {
+    box-shadow: inset 0 -1px 0 var(--rule);
+  }
+  .rule-tb {
+    box-shadow: inset 0 1px 0 var(--rule-2), inset 0 -1px 0 var(--rule);
+  }
   .skeleton {
-    background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 55%, var(--surface)) 50%, var(--surface-2) 100%);
+    background: linear-gradient(90deg, var(--paper-2) 0%, color-mix(in srgb, var(--paper-2) 50%, var(--paper)) 50%, var(--paper-2) 100%);
     background-size: 200% 100%;
-    animation: skeleton 1.4s ease-in-out infinite;
-    border-radius: var(--radius-md);
+    animation: skeleton 1.6s ease-in-out infinite;
+    border-radius: 2px;
   }
   @keyframes skeleton {
     from {
@@ -251,7 +377,7 @@
       background-position: -100% 0;
     }
   }
-  /* Scrolling tab row: the faded edge shows there are more tabs that way. */
+  /* Scrolling tab row on narrow screens: the faded edge shows there are more tabs that way. */
   .tabs-fade-right {
     mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
   }
@@ -264,11 +390,12 @@
   dialog.sheet {
     margin: auto;
     max-width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
     width: 100%;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 0;
     border-radius: var(--radius-xl);
-    background: var(--surface);
+    background: var(--paper-3);
     color: var(--ink);
     box-shadow: var(--shadow-pop);
   }
@@ -276,7 +403,102 @@
     max-width: min(52rem, calc(100vw - 2rem));
   }
   dialog.sheet::backdrop {
-    background: rgb(5 10 20 / 0.5);
+    background: var(--scrim);
+  }
+  dialog.sheet[open] {
+    animation: sheet-in 200ms var(--ease-out);
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  /* Number inputs read as figures, not as browser spinners. */
+  input[type='number'].bare::-webkit-inner-spin-button,
+  input[type='number'].bare::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'].bare {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  /* The rail's weight track: a 2px bar that becomes a slider under the pointer or keyboard. */
+  .weight-range {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .weight-range::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(var(--ink-2), var(--ink-2)) 0 / var(--fill, 0%) 100% no-repeat, var(--rule-2);
+  }
+  .weight-range::-moz-range-track {
+    height: 2px;
+    border-radius: 1px;
+    background: var(--rule-2);
+  }
+  .weight-range::-moz-range-progress {
+    height: 2px;
+    background: var(--ink-2);
+  }
+  .weight-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--paper-3);
+    box-shadow: 0 0 0 1.5px var(--ink);
+    opacity: 0;
+    transition: opacity 160ms;
+  }
+  .weight-range::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--paper-3);
+    box-shadow: 0 0 0 1.5px var(--ink);
+    opacity: 0;
+    transition: opacity 160ms;
+  }
+  .hold:hover .weight-range::-webkit-slider-thumb,
+  .hold:focus-within .weight-range::-webkit-slider-thumb,
+  .weight-range:focus-visible::-webkit-slider-thumb {
+    opacity: 1;
+  }
+  .hold:hover .weight-range::-moz-range-thumb,
+  .hold:focus-within .weight-range::-moz-range-thumb {
+    opacity: 1;
+  }
+  .weight-range:focus-visible {
+    outline-offset: 4px;
+  }
+  /* Legend key: a short line or block in the series colour beside ink text. */
+  .key {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .key::before {
+    content: '';
+    width: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--c);
+  }
+  .key.key-box::before {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .key.key-dash::before {
+    background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px);
   }
 }
 
@@ -290,12 +512,10 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-/* Recharts writes fill: #666 as an inline style on tick labels, which is only 3:1 on the
-   dark surface; !important is the one way a stylesheet can beat an inline style. */
+/* Recharts writes fill: #666 inline on tick labels; !important is the one way to beat it. */
 .recharts-cartesian-axis-tick-value {
-  fill: var(--ink-2) !important;
+  fill: var(--ink-3) !important;
 }
-/* Axis titles are words, not figures. */
 .recharts-text.axis-title {
   font-family: var(--font-sans);
 }
@@ -304,10 +524,8 @@
   stroke: var(--axis);
 }
 .recharts-tooltip-cursor {
-  stroke: var(--line-strong);
+  stroke: var(--rule-2);
 }
-/* Charts are not focusable (the caption and the data table carry their content), so a
-   stray mouse focus never shows a ring around the drawing. */
 .recharts-wrapper:focus,
 .recharts-surface:focus {
   outline: none;
@@ -318,9 +536,12 @@
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--line);
+  background: var(--rule-2);
   border-radius: 8px;
-  border: 2px solid var(--bg);
+  border: 3px solid var(--paper);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -334,5 +555,135 @@
   }
   .skeleton {
     animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .weight-range::-webkit-slider-thumb {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ landing */
+@layer components {
+  .lchart,
+  .ridges {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .lchart .grid {
+    stroke: var(--grid);
+  }
+  .lchart .base {
+    stroke: var(--axis);
+  }
+  .lchart .tick {
+    font: 400 12px var(--font-mono);
+    fill: var(--ink-3);
+  }
+  .lchart .line-s1,
+  .lchart .line-s2 {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .lchart .line-s1 {
+    stroke: var(--s1);
+  }
+  .lchart .line-s1.thick {
+    stroke-width: 2;
+  }
+  .lchart .line-s2 {
+    stroke: var(--s2);
+  }
+  .lchart .area-s2 {
+    fill: var(--s2);
+    opacity: 0.12;
+  }
+  .lchart .dot-s1,
+  .lchart .dot-s2 {
+    stroke: var(--paper);
+    stroke-width: 2;
+  }
+  .lchart .dot-s1 {
+    fill: var(--s1);
+  }
+  .lchart .dot-s2 {
+    fill: var(--s2);
+  }
+  .lchart .ann-v {
+    font: 500 13px var(--font-mono);
+    fill: var(--ink);
+  }
+  .lchart .ann-l {
+    font: 400 12px var(--font-mono);
+    fill: var(--ink-3);
+  }
+  .lchart .leader {
+    stroke: var(--ink-3);
+    fill: none;
+  }
+  .ridges .ridge-fill {
+    fill: var(--band);
+  }
+  .ridges .ridge-line {
+    fill: none;
+    stroke: var(--band-line);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+  }
+  .ridges .ridge-label {
+    font: 400 12px var(--font-mono);
+    fill: var(--band-ink-2);
+  }
+  .ridges .ridge-dot {
+    fill: var(--band-ink);
+  }
+  .edge {
+    position: absolute;
+    top: -1px;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: 7rem;
+  }
+  @media (max-width: 767px) {
+    .edge {
+      height: 4rem;
+    }
+  }
+  .edge .edge-fill {
+    fill: var(--paper);
+  }
+  .edge .edge-line {
+    fill: none;
+    stroke: var(--foot-ink-2);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .arrow::after {
+    content: '\2192';
+    margin-left: 0.5rem;
+    font-family: var(--font-sans);
+  }
+  /* The product frame shows a picture of the app in the theme the page is in. */
+  .shot-dark {
+    display: none;
+  }
+  [data-theme='dark'] .shot-dark {
+    display: block;
+  }
+  [data-theme='dark'] .shot-light {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .shot-dark {
+      display: block;
+    }
+    :root:not([data-theme]) .shot-light {
+      display: none;
+    }
   }
 }

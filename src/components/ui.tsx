@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type React from 'react';
-import { AlertTriangle, CircleAlert, Info, TableProperties, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, CircleAlert, Info, TableProperties, X } from 'lucide-react';
 
 /* ------------------------------------------------------------------ layout */
 
+/**
+ * A titled region. No box: a hairline above, a 15px semibold title, an optional
+ * one-sentence subtitle and controls on the right. `flush` drops the rule for the
+ * first region of a view.
+ */
 export function Card({
   title,
   subtitle,
@@ -12,6 +17,7 @@ export function Card({
   className = '',
   level = 3,
   id,
+  flush = false,
 }: {
   title?: ReactNode;
   subtitle?: ReactNode;
@@ -20,23 +26,24 @@ export function Card({
   className?: string;
   level?: 2 | 3;
   id?: string;
+  flush?: boolean;
 }) {
   const autoId = useId();
   const headingId = id ?? `card-${autoId}`;
   const H = level === 2 ? 'h2' : 'h3';
   return (
-    <section aria-labelledby={title ? headingId : undefined} className={`min-w-0 rounded-lg border border-line bg-surface p-4 sm:p-5 ${className}`}>
+    <section aria-labelledby={title ? headingId : undefined} className={`min-w-0 ${flush ? '' : 'rule-t2 pt-6'} ${className}`}>
       {(title || right) && (
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
             {title && (
-              <H id={headingId} className="text-md font-semibold text-ink">
+              <H id={headingId} className="text-base font-semibold text-ink">
                 {title}
               </H>
             )}
-            {subtitle && <p className="mt-0.5 max-w-prose text-sm text-ink-2">{subtitle}</p>}
+            {subtitle && <p className="mt-1 max-w-[46rem] text-xs text-ink-2">{subtitle}</p>}
           </div>
-          {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
+          {right && <div className="flex flex-wrap items-center gap-4">{right}</div>}
         </header>
       )}
       {children}
@@ -47,8 +54,22 @@ export function Card({
 /* ------------------------------------------------------------------ figures */
 
 /**
- * Stat tile. When a comparison is given, the direction is stated in words and with an
- * arrow, not only by colour.
+ * A row of headline figures divided by hairlines, as on the Overview. Children are
+ * <Kpi> cells; the row wraps to two columns on narrow screens.
+ */
+export function FigureRow({ children, className = '', cols = 'lg:grid-cols-5' }: { children: ReactNode; className?: string; cols?: string }) {
+  return (
+    <dl
+      className={`grid grid-cols-2 gap-y-6 py-6 rule-tb sm:grid-cols-3 ${cols} [&>*]:px-6 [&>*]:shadow-[inset_1px_0_0_var(--rule)] max-sm:[&>*:nth-child(2n+1)]:pl-0 max-sm:[&>*:nth-child(2n+1)]:shadow-none sm:max-lg:[&>*:nth-child(3n+1)]:pl-0 sm:max-lg:[&>*:nth-child(3n+1)]:shadow-none lg:[&>*:first-child]:pl-0 lg:[&>*:first-child]:shadow-none ${className}`}
+    >
+      {children}
+    </dl>
+  );
+}
+
+/**
+ * One headline figure: a 13px label, the value in Newsreader at 36px, and a plain
+ * comparison in mono ("SPY 10.8%"). Direction is never colour-coded.
  */
 export function Kpi({
   label,
@@ -58,20 +79,21 @@ export function Kpi({
   hint,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   sub?: ReactNode;
-  compare?: { better: boolean; text: string };
+  /** The benchmark's figure, written as "SPY 10.8%". */
+  compare?: string;
   hint?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
-      <div className="flex items-center gap-1 text-sm text-ink-2">
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1 text-xs leading-4 text-ink-2">
         <span>{label}</span>
         {hint && <Hint text={hint} label={label} />}
-      </div>
-      <div className="num mt-1 text-xl font-medium text-ink">{value}</div>
-      {compare && <div className={`mt-1 text-xs ${compare.better ? 'text-good' : 'text-bad'}`}>{compare.text}</div>}
-      {sub && <div className="mt-1 text-xs text-ink-2">{sub}</div>}
+      </dt>
+      <dd className="fig mt-2 text-fig text-ink [overflow-wrap:anywhere]">{value}</dd>
+      {compare && <dd className="num mt-2 text-xs leading-4 text-ink-3">{compare}</dd>}
+      {sub && <dd className="mt-2 text-xs leading-4 text-ink-3">{sub}</dd>}
     </div>
   );
 }
@@ -159,7 +181,7 @@ export function Hint({ text, label }: { text: string; label?: string }) {
         aria-label={label ? `What is ${label}?` : 'More information'}
         aria-describedby={id}
         aria-expanded={open}
-        className="-m-1 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-3 hover:text-ink"
+        className="-m-1 inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-3 transition-colors hover:text-ink"
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
         onPointerDown={() => {
@@ -175,7 +197,7 @@ export function Hint({ text, label }: { text: string; label?: string }) {
         }}
         onClick={() => setMode((m) => (m === 'pinned' ? null : 'pinned'))}
       >
-        <Info size={14} aria-hidden />
+        <Info size={14} strokeWidth={1.5} aria-hidden />
       </button>
       <span
         ref={tip}
@@ -185,7 +207,7 @@ export function Hint({ text, label }: { text: string; label?: string }) {
         onPointerEnter={hoverIn}
         onPointerLeave={hoverOut}
         style={pos ? { left: pos.left, top: pos.top, width: pos.width } : undefined}
-        className="fixed z-50 rounded-md border border-line bg-surface p-2.5 text-xs font-normal text-ink shadow-[var(--shadow-pop)]"
+        className="fixed z-50 rounded-md bg-paper-3 px-3 py-2 text-xs font-normal normal-case tracking-normal text-ink-2 shadow-[var(--shadow-pop)]"
       >
         {text}
       </span>
@@ -250,7 +272,7 @@ export function Tabs<T extends string>({
   }, [value]);
   const fade = edges.left && edges.right ? 'tabs-fade-both' : edges.right ? 'tabs-fade-right' : edges.left ? 'tabs-fade-left' : '';
   return (
-    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className={`relative -mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] ${fade}`}>
+    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className={`relative flex h-full gap-6 overflow-x-auto [scrollbar-width:none] lg:gap-8 ${fade}`}>
       {items.map((it) => {
         const sel = value === it.key;
         return (
@@ -266,8 +288,8 @@ export function Tabs<T extends string>({
             aria-controls={`${idPrefix}-panel`}
             tabIndex={sel ? 0 : -1}
             onClick={() => onChange(it.key)}
-            className={`relative h-10 shrink-0 whitespace-nowrap border-b-2 px-3 text-base font-medium transition-colors ${
-              sel ? 'border-accent text-ink' : 'border-transparent text-ink-2 hover:border-line-strong hover:text-ink'
+            className={`relative h-full min-h-11 shrink-0 whitespace-nowrap text-base font-medium transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors focus-visible:outline-offset-[-2px] ${
+              sel ? 'text-ink after:bg-brand' : 'text-ink-2 after:bg-transparent hover:text-ink hover:after:bg-rule-2'
             }`}
           >
             {it.label}
@@ -294,16 +316,16 @@ export function Segmented<T extends string | number>({
 }) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-field bg-surface p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5">
       {options.map((o) => {
         const sel = o.value === value;
         return (
           <label
             key={String(o.value)}
             title={o.title}
-            className={`relative inline-flex cursor-pointer select-none items-center justify-center gap-1 rounded-[3px] px-2.5 font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus ${
-              size === 'sm' ? 'h-7 text-xs' : 'h-8 text-sm'
-            } ${sel ? 'bg-ink text-surface' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'}`}
+            className={`relative inline-flex min-w-8 cursor-pointer select-none items-center justify-center gap-1 rounded-md px-2 text-xs transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-focus ${
+              size === 'sm' ? 'h-8' : 'h-9'
+            } ${sel ? 'bg-paper-2 font-medium text-ink' : 'text-ink-3 hover:text-ink'}`}
           >
             <input type="radio" name={name} className="sr-only" checked={sel} onChange={() => onChange(o.value)} />
             {o.label}
@@ -321,7 +343,7 @@ export function Field({ label, children, hint, id, help }: { label: string; chil
   const fid = id ?? auto;
   return (
     <div className="min-w-0">
-      <div className="mb-1 flex items-center gap-1">
+      <div className="mb-2 flex items-center gap-1">
         <label htmlFor={fid} className="label">
           {label}
         </label>
@@ -344,10 +366,13 @@ export function NumInput({
   max,
   step,
   className = inputCls,
+  format,
   ...rest
 }: {
   value: number;
   onChange: (v: number) => void;
+  /** How the value reads when the field is not being edited, such as "$10,000". */
+  format?: (v: number) => string;
   min?: number;
   max?: number;
   step?: number;
@@ -364,24 +389,24 @@ export function NumInput({
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
   return (
     <input
-      type="number"
+      type={format ? 'text' : 'number'}
       inputMode="decimal"
       className={className}
-      value={text}
+      value={format && !focused ? format(value) : text}
       min={min}
       max={max}
       step={step}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
-        const n = parseFloat(text);
+        const n = parseFloat(format ? text.replace(/\u2212/g, '-').replace(/[^0-9.\-]/g, '') : text);
         const v = Number.isFinite(n) ? clamp(n) : value;
         setText(String(v));
         if (v !== value) onChange(v);
       }}
       onChange={(e) => {
         setText(e.target.value);
-        const n = parseFloat(e.target.value);
+        const n = parseFloat(format ? e.target.value.replace(/\u2212/g, '-').replace(/[^0-9.\-]/g, '') : e.target.value);
         if (Number.isFinite(n)) onChange(clamp(n));
       }}
       {...rest}
@@ -390,10 +415,22 @@ export function NumInput({
 }
 
 export const inputCls =
-  'h-9 w-full min-w-0 rounded-md border border-field bg-surface px-2.5 text-base text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-1 aria-[invalid=true]:border-bad';
+  'h-10 w-full min-w-0 rounded-md border border-field bg-paper-3 px-3 text-base text-ink placeholder:text-ink-3 transition-colors hover:border-rule-2 focus:border-brand focus-visible:outline-2 focus-visible:outline-offset-1 aria-[invalid=true]:border-bad';
+
+/** A native select styled like the text fields, with its own chevron instead of the browser's. */
+export function Select({ className = '', children, ...rest }: React.SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
+  return (
+    <span className="relative block min-w-0">
+      <select {...rest} className={`${inputCls} cursor-pointer appearance-none pr-9 ${className}`}>
+        {children}
+      </select>
+      <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3" />
+    </span>
+  );
+}
 
 export const smallSelectCls =
-  'h-8 rounded-md border border-field bg-surface px-2 text-sm text-ink transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-1';
+  'h-8 rounded-md border border-field bg-paper-3 px-2 text-xs text-ink transition-colors hover:border-rule-2 focus-visible:outline-2 focus-visible:outline-offset-1';
 
 export function Button({
   children,
@@ -419,10 +456,10 @@ export function Button({
 }) {
   const v =
     variant === 'primary'
-      ? 'bg-accent text-accent-ink hover:bg-accent-hover border border-transparent'
+      ? 'bg-brand text-on-brand hover:bg-brand-hover'
       : variant === 'secondary'
-        ? 'border border-line-strong/60 bg-surface text-ink hover:border-line-strong hover:bg-surface-2'
-        : 'border border-transparent text-ink-2 hover:bg-surface-2 hover:text-ink';
+        ? 'text-ink shadow-[inset_0_0_0_1px_var(--rule-2)] hover:bg-paper-2'
+        : 'text-ink-2 hover:bg-paper-2 hover:text-ink';
   return (
     <button
       type={type}
@@ -430,8 +467,8 @@ export function Button({
       disabled={disabled}
       onClick={onClick}
       {...rest}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-9 px-3 text-sm'
+      className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-base'
       } ${v} ${className}`}
     >
       {children}
@@ -457,18 +494,46 @@ export function edgeTick(format: (v: number) => string) {
   };
 }
 
+/**
+ * Year ticks on 1 January, at a round step (1, 2, 4, 5 or 10 years) chosen so that
+ * about `max` labels fit. Evenly spaced labels read better than whatever Recharts picks.
+ */
+export function yearTicks(first: number, last: number, max = 6): number[] {
+  const y0 = new Date(first * 86400000).getUTCFullYear() + 1;
+  const y1 = new Date(last * 86400000).getUTCFullYear();
+  const span = Math.max(1, y1 - y0 + 1);
+  const step = [1, 2, 4, 5, 10, 20].find((k) => Math.ceil(span / k) <= max) ?? 20;
+  const out: number[] = [];
+  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) out.push(Date.UTC(y, 0, 1) / 86400000);
+  return out;
+}
+
+/** Round ticks from 0 up to just above `max`, about `count` of them (1, 2, 2.5 or 5 times a power of ten). */
+export function niceTicks(max: number, count = 5): number[] {
+  if (!(max > 0)) return [0];
+  const raw = max / (count - 1);
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((k) => k * p >= raw) ?? 10) * p;
+  const out: number[] = [];
+  for (let v = 0; v < max + step - 1e-9; v += step) out.push(v);
+  return out;
+}
+
 /** Shared tooltip shell for Recharts `content`. */
-export function TooltipBox({ title, rows }: { title: ReactNode; rows: { color?: string; label: string; value: string }[] }) {
+export function TooltipBox({ title, rows, note }: { title: ReactNode; rows: { color?: string; label: string; value: string }[]; note?: string }) {
   return (
-    <div className="rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-[var(--shadow-pop)]">
-      <div className="num mb-1 font-medium text-ink">{title}</div>
+    <div className="min-w-44 rounded-md bg-paper-3 px-3 py-2 text-xs shadow-[var(--shadow-pop)]">
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <span className="num font-medium text-ink">{title}</span>
+        {note && <span className="text-ink-3">{note}</span>}
+      </div>
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center justify-between gap-5 leading-5">
-          <span className="flex items-center gap-1.5 text-ink-2">
-            {r.color && <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: r.color }} />}
+        <div key={r.label} className="flex items-center justify-between gap-4 leading-5">
+          <span className="flex items-center gap-2 text-ink-2">
+            {r.color && <span className="inline-block h-0.5 w-3 rounded-full" style={{ background: r.color }} />}
             {r.label}
           </span>
-          <span className="num text-ink">{r.value}</span>
+          <span className="num whitespace-pre text-ink">{r.value}</span>
         </div>
       ))}
     </div>
@@ -477,18 +542,9 @@ export function TooltipBox({ title, rows }: { title: ReactNode; rows: { color?: 
 
 export function Legend({ items }: { items: { color: string; label: string; dashed?: boolean; kind?: 'line' | 'box' }[] }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2" aria-label="Legend">
+    <ul className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-2" aria-label="Legend">
       {items.map((it) => (
-        <li key={it.label} className="inline-flex items-center gap-1.5">
-          {it.kind === 'box' ? (
-            <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: it.color }} />
-          ) : (
-            <span
-              aria-hidden
-              className="inline-block h-0.5 w-4 rounded-full"
-              style={{ background: it.dashed ? `repeating-linear-gradient(90deg, ${it.color} 0 4px, transparent 4px 7px)` : it.color }}
-            />
-          )}
+        <li key={it.label} className={`key ${it.kind === 'box' ? 'key-box' : ''} ${it.dashed ? 'key-dash' : ''}`} style={{ '--c': it.color } as React.CSSProperties}>
           {it.label}
         </li>
       ))}
@@ -518,7 +574,7 @@ export function ChartFigure({
       <div className={`${heightClass} min-w-0`} aria-hidden>
         {children}
       </div>
-      <figcaption className="mt-3 text-sm text-ink-2">{summary}</figcaption>
+      <figcaption className="mt-4 max-w-[46rem] text-xs text-ink-2">{summary}</figcaption>
       {table && <DataTable {...table} />}
     </figure>
   );
@@ -527,18 +583,18 @@ export function ChartFigure({
 export function DataTable({ caption, columns, rows }: { caption: string; columns: string[]; rows: (string | number)[][] }) {
   return (
     <details className="group mt-2">
-      <summary className="inline-flex h-7 cursor-pointer list-none items-center gap-1.5 rounded-md text-xs font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
-        <TableProperties size={14} aria-hidden />
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-2 rounded-md text-xs text-ink-3 transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+        <TableProperties size={14} strokeWidth={1.5} aria-hidden />
         <span className="group-open:hidden">Show the numbers as a table</span>
         <span className="hidden group-open:inline">Hide the table</span>
       </summary>
-      <div className="relative mt-2 max-h-80 overflow-auto rounded-md border border-line" tabIndex={0} role="region" aria-label={`${caption} (scrollable)`}>
-        <table className="w-full text-sm">
+      <div className="relative mt-2 max-h-80 overflow-auto bg-paper-2" tabIndex={0} role="region" aria-label={`${caption} (scrollable)`}>
+        <table className="w-full text-xs">
           <caption className="sr-only">{caption}</caption>
-          <thead className="sticky top-0 bg-surface-2">
+          <thead className="sticky top-0 bg-paper-2 shadow-[inset_0_-1px_0_var(--rule-2)]">
             <tr>
               {columns.map((c, i) => (
-                <th key={c} scope="col" className={`px-3 py-1.5 font-medium text-ink-2 ${i ? 'text-right' : 'text-left'}`}>
+                <th key={c} scope="col" className={`px-4 py-2 font-normal text-ink-3 ${i ? 'text-right' : 'text-left'}`}>
                   {c}
                 </th>
               ))}
@@ -546,14 +602,14 @@ export function DataTable({ caption, columns, rows }: { caption: string; columns
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line">
+              <tr key={i} className="border-t border-rule">
                 {r.map((v, j) =>
                   j === 0 ? (
-                    <th key={j} scope="row" className="num px-3 py-1 text-left font-normal text-ink">
+                    <th key={j} scope="row" className="num px-4 py-1.5 text-left font-normal text-ink">
                       {v}
                     </th>
                   ) : (
-                    <td key={j} className="num px-3 py-1 text-right text-ink">
+                    <td key={j} className="num px-4 py-1.5 text-right text-ink">
                       {v}
                     </td>
                   ),
@@ -597,6 +653,19 @@ export function ScrollX({ children, label, className = '' }: { children: ReactNo
   );
 }
 
+/** A collapsed explanation: one quiet summary line that opens to the reasoning underneath. */
+export function More({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <details className={`group max-w-[46rem] text-xs text-ink-2 ${className}`}>
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1 rounded-md font-medium hover:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={15} aria-hidden className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+        {label}
+      </summary>
+      <div className="mt-1 pl-5">{children}</div>
+    </details>
+  );
+}
+
 /* ------------------------------------------------------------------ states */
 
 export function Notice({
@@ -612,19 +681,19 @@ export function Notice({
   onDismiss?: () => void;
   dismissLabel?: string;
 }) {
-  const cls = tone === 'error' ? 'border-bad/40 bg-bad-soft' : tone === 'warn' ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface-2';
+  // A tonal strip with no border or coloured bar: the status icon and the title carry the meaning.
   const Icon = tone === 'error' ? CircleAlert : tone === 'warn' ? AlertTriangle : Info;
-  const ic = tone === 'error' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-ink-2';
+  const ic = tone === 'error' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-ink-3';
   return (
-    <div className={`flex items-start gap-2.5 rounded-lg border p-3 text-sm text-ink ${cls}`}>
-      <Icon size={16} aria-hidden className={`mt-0.5 shrink-0 ${ic}`} />
+    <div className="flex items-start gap-3 rounded-md bg-paper-2 py-3 pl-4 pr-3 text-xs text-ink">
+      <Icon size={16} strokeWidth={1.75} aria-hidden className={`mt-0.5 shrink-0 ${ic}`} />
       <div className="min-w-0 flex-1">
-        {title && <p className="font-medium">{title}</p>}
-        <div className="text-ink-2">{children}</div>
+        {title && <p className="text-base font-medium leading-6">{title}</p>}
+        <div className="max-w-[46rem] text-ink-2">{children}</div>
       </div>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="-my-1 -mr-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface hover:text-ink">
-          <X size={15} aria-hidden />
+        <button type="button" onClick={onDismiss} aria-label={dismissLabel} className="-my-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-3 transition-colors hover:bg-paper hover:text-ink">
+          <X size={16} aria-hidden />
         </button>
       )}
     </div>
@@ -638,7 +707,7 @@ export function Skeleton({ className = '' }: { className?: string }) {
 /** Skeleton for a chart card, sized like the real thing so nothing jumps when it loads. */
 export function CardSkeleton({ height = 'h-72' }: { height?: string }) {
   return (
-    <div aria-hidden className="rounded-lg border border-line bg-surface p-4 sm:p-5">
+    <div aria-hidden className="pt-6 rule-t2">
       <Skeleton className="h-5 w-48" />
       <Skeleton className="mt-2 h-4 w-72 max-w-full" />
       <Skeleton className={`mt-4 w-full ${height}`} />
@@ -648,13 +717,24 @@ export function CardSkeleton({ height = 'h-72' }: { height?: string }) {
 
 /* ------------------------------------------------------------------ brand */
 
-/** Flat reticle mark: a ring, four ticks and a centre point. */
-export function Logo({ className = 'h-7 w-7' }: { className?: string }) {
+/** The mark: an oxblood tile with a drawdown line, a fall and a partial recovery. */
+export function Logo({ className = 'h-6 w-6' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden focusable="false">
-      <circle cx="16" cy="16" r="8.5" fill="none" stroke="var(--accent)" strokeWidth="2.25" />
-      <path d="M16 3.5v5M16 23.5v5M3.5 16h5M23.5 16h5" stroke="var(--ink)" strokeWidth="2.25" strokeLinecap="round" />
-      <circle cx="16" cy="16" r="2.25" fill="var(--accent)" />
+    <svg viewBox="0 0 24 24" className={className} aria-hidden focusable="false">
+      <rect width="24" height="24" rx="4" fill="var(--brand)" />
+      <path d="M4 8h3.2l2.3 9.2 2.6-5.6 2.4 2.8L16.8 8H20" fill="none" stroke="var(--on-brand)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Wordmark: the mark and "Riskope" in Newsreader. */
+export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' | 'xl' }) {
+  const mark = size === 'xl' ? 'h-10 w-10' : size === 'lg' ? 'h-7 w-7' : 'h-6 w-6';
+  const text = size === 'xl' ? 'text-[2.5rem] leading-10' : size === 'lg' ? 'text-2xl leading-6' : 'text-xl leading-6';
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <Logo className={mark} />
+      <span className={`font-serif font-semibold tracking-[-0.01em] ${text}`}>Riskope</span>
+    </span>
   );
 }

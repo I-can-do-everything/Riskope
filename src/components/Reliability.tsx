@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { EVAL, lwVsSample, mcGroup, universeSize } from '../lib/reliability';
 import { num, pct } from '../lib/format';
 import { REPO_URL } from '../lib/site';
-import { Card, ScrollX } from './ui';
+import { Card, FigureRow, Kpi, More, ScrollX } from './ui';
 
 /** Fired by a note anywhere in the app; App switches to the Reliability tab. */
 export const OPEN_EVIDENCE_EVENT = 'riskope:open-evidence';
@@ -12,17 +12,17 @@ const openEvidence = () => window.dispatchEvent(new Event(OPEN_EVIDENCE_EVENT));
 /** A short "How reliable is this" note that sits next to a method. */
 export function ReliabilityNote({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <aside aria-label="How reliable is this" className={`flex items-start gap-2.5 rounded-lg border border-line bg-surface-2 p-3 text-sm ${className}`}>
-      <ShieldCheck size={16} aria-hidden className="mt-0.5 shrink-0 text-ink-2" />
-      <div className="min-w-0">
-        <p className="font-medium text-ink">How reliable is this</p>
-        <p className="mt-0.5 max-w-prose text-ink-2">
-          {children}{' '}
-          <button type="button" onClick={openEvidence} className="font-medium text-ink underline underline-offset-2 hover:text-accent">
-            See the evaluation
-          </button>
-        </p>
-      </div>
+    <aside aria-label="How reliable is this" className={`grid gap-x-8 gap-y-1 py-4 text-xs rule-tb md:grid-cols-[12rem_minmax(0,1fr)] ${className}`}>
+      <p className="flex items-center gap-2 self-start font-medium text-ink">
+        <ShieldCheck size={16} strokeWidth={1.5} aria-hidden className="shrink-0 text-ink-3" />
+        How reliable is this
+      </p>
+      <p className="max-w-[46rem] text-ink-2">
+        {children}{' '}
+        <button type="button" onClick={openEvidence} className="link whitespace-nowrap font-medium">
+          See the evaluation
+        </button>
+      </p>
     </aside>
   );
 }
@@ -30,12 +30,12 @@ export function ReliabilityNote({ children, className = '' }: { children: ReactN
 function EvalTable({ caption, head, rows, label }: { caption: string; head: string[]; rows: (string | number)[][]; label: string }) {
   return (
     <ScrollX label={label}>
-      <table className="w-full text-sm">
+      <table className="w-full text-xs">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-line text-left text-ink-2">
+          <tr className="border-b border-rule text-left align-bottom text-ink-3">
             {head.map((h, i) => (
-              <th key={h} scope="col" className={`py-2 font-medium ${i ? 'pl-3 text-right' : 'pr-3'}`}>
+              <th key={h} scope="col" className={`py-2 font-normal ${i ? 'pl-4 text-right' : 'pr-4'}`}>
                 {h}
               </th>
             ))}
@@ -43,14 +43,14 @@ function EvalTable({ caption, head, rows, label }: { caption: string; head: stri
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="border-b border-line last:border-0">
+            <tr key={i} className="border-b border-rule last:border-0">
               {r.map((v, j) =>
                 j === 0 ? (
-                  <th key={j} scope="row" className="py-2 pr-3 text-left font-normal text-ink">
+                  <th key={j} scope="row" className="py-2.5 pr-4 text-left font-normal text-ink">
                     {v}
                   </th>
                 ) : (
-                  <td key={j} className="num whitespace-nowrap py-2 pl-3 text-right text-ink">
+                  <td key={j} className="num whitespace-nowrap py-2.5 pl-4 text-right text-ink">
                     {v}
                   </td>
                 ),
@@ -106,23 +106,31 @@ export const Evidence = memo(function Evidence() {
   const classes = [...new Set(EVAL.universe.assets.map((a) => a.k))];
   const methodKeys = Object.keys(alloc.methods);
   return (
-    <div className="space-y-4">
-      <div className="max-w-3xl space-y-2 text-base text-ink-2">
+    <div className="space-y-10">
+      <div className="max-w-[46rem] space-y-3 text-base text-ink-2">
         <p>
           Every method in Riskope was replayed on real prices from {EVAL.universe.period[0].slice(0, 4)} to {EVAL.universe.period[1].slice(0, 7)}, across {universeSize} assets
           ({classes.map((c) => CLASS_NAMES[c] ?? c).join(', ')}) and the app's preset portfolios. Each forecast or allocation uses only the data that existed on its date and is then scored
           on what happened next. Settings were chosen on results up to 2013 and the tables below report 2014 on, a period the choices never saw.
         </p>
-        <p className="text-sm">
+        <p className="text-xs">
           The full method, every validation table and the data sources are in{' '}
-          <a className="font-medium text-ink underline underline-offset-2 hover:text-accent" href={`${REPO_URL}/blob/main/EVALUATION.md`} target="_blank" rel="noreferrer">
+          <a className="link font-medium" href={`${REPO_URL}/blob/main/EVALUATION.md`} target="_blank" rel="noreferrer">
             EVALUATION.md
           </a>
-          , and anyone can reproduce them with npm run eval.
+          , and anyone can reproduce them with <code className="num">npm run eval</code>.
         </p>
       </div>
 
+      <FigureRow cols="lg:grid-cols-4" className="sm:grid-cols-2">
+        <Kpi label="Calibrated 90% band held" value={pct(mc.test.calibrated.cover90, 1)} sub={`of ${mc.test.calibrated.n.toLocaleString()} one-year outcomes, against 90% promised`} />
+        <Kpi label="Best Sharpe ratio on unseen data" value={num(Math.max(...methodKeys.map((m) => lw.all[m].sharpe)))} sub={`${alloc.methods[methodKeys.reduce((b, m) => (lw.all[m].sharpe > lw.all[b].sharpe ? m : b), methodKeys[0])]}, of ${methodKeys.length} methods`} />
+        <Kpi label="Max Sharpe overstated by" value={num((lw.all.maxsharpe.inSampleSharpe ?? 0) - lw.all.maxsharpe.sharpe)} sub="Sharpe ratio, backtest against unseen data" />
+        <Kpi label="Regime label rank correlation" value={num(reg.test.spearman.regimeLabel)} sub={`with next month's volatility, against ${num(reg.test.spearman.trailing21d)} for last month's alone`} />
+      </FigureRow>
+
       <Card
+        flush
         title="Monte Carlo: do the bands mean what they say?"
         subtitle={`${mc.test.app.n.toLocaleString()} one-year forecasts made from 2014 on. A well-calibrated method has 90% of outcomes inside its 90% band and 50% inside its middle band. Lower CRPS means sharper forecasts that still cover the outcome.`}
       >
@@ -135,7 +143,11 @@ export const Evidence = memo(function Evidence() {
             return [SHORT_MC[m.key] ?? m.name, pct(s.cover90, 1), pct(s.cover50, 1), pct(s.below[0], 1), pct(1 - s.below[4], 1), num(s.crps, 4)];
           })}
         />
-        <p className="mt-3 max-w-prose text-sm text-ink-2">
+        <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
+          The calibrated setting is the default because its bands held closest to the share of outcomes they promise.
+        </p>
+        <More label="Why, and how sure that is">
+          <p>
           The calibrated setting takes the average return almost entirely from the asset's volatility (2% plus 0.4 times volatility, less the drag volatility causes)
           rather than from its own past average, which told little about the next year, and lets today's volatility count for the first months of the horizon. On data
           it never saw its CRPS was {pct((mc.test.app.crps - mc.test.calibrated.crps) / mc.test.app.crps, 0)} lower than the plain block bootstrap's. Forecasts made a
@@ -143,8 +155,9 @@ export const Evidence = memo(function Evidence() {
           {signed(mc.testDiffVsApp.calibrated.lo90)} to {signed(mc.testDiffVsApp.calibrated.hi90)}, so the gain in sharpness could be chance. It is the default because
           its bands held close to the share of outcomes they promise, where the plain bootstrap's middle band was too wide. The table below splits the same forecasts by
           kind of series.
-        </p>
-        <div className="mt-4">
+          </p>
+        </More>
+        <div className="mt-6">
           <EvalTable
             label="Monte Carlo by kind of series"
             caption="Calibrated against plain Monte Carlo by kind of series, one-year forecasts from 2014 on"
@@ -158,7 +171,7 @@ export const Evidence = memo(function Evidence() {
             ])}
           />
         </div>
-        <p className="mt-3 max-w-prose text-sm text-ink-2">
+        <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
           Funds and portfolios, which is what the Monte Carlo tab forecasts, gained less than single stocks and crypto, and for the preset portfolios and bond funds the
           calibrated 90% band held only {pct(mcGroup.portfolios?.calibrated.cover90, 0)} and {pct(mcGroup.bonds?.calibrated.cover90, 0)} of outcomes, against{' '}
           {pct(mcGroup.portfolios?.app.cover90, 0)} and {pct(mcGroup.bonds?.app.cover90, 0)} for the plain bootstrap. The single stocks in the test are large companies
@@ -184,7 +197,11 @@ export const Evidence = memo(function Evidence() {
               return [isApp ? `${name} (app option: Recent)` : e.key === 'lw' ? `${name} (app default)` : name, num(s.assetQlike, 3), num(s.ewQlike, 3), pct(s.minVarVol, 2)];
             })}
         />
-        <p className="mt-3 max-w-prose text-sm text-ink-2">
+        <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
+          Weighting recent days forecasts next month's risk better but makes worse weights, so the shrunk full-history estimate stays the default.
+        </p>
+        <More label="Why, and how sure that is">
+          <p>
           Estimates that weight recent days more forecast next month's risk clearly better, because volatility comes in waves, so Riskope now offers one as the Recent
           option. They are a poor base for weights, though: in the allocation test the Recent estimate made minimum variance trade{' '}
           {pct(alloc.results.ewma?.all.minvar.turnover, 0)} of the portfolio a year instead of {pct(lw.all.minvar.turnover, 0)} and lowered every method's Sharpe ratio,
@@ -192,7 +209,8 @@ export const Evidence = memo(function Evidence() {
           {num(lwVsSample.maxSharpe, 2)} and volatility by at most {num(lwVsSample.maxVolPp, 1)} percentage points. Shrinkage toward a common variance, which Ledoit-Wolf uses, did not help in these mixed baskets of stocks, bonds and crypto, whose variances differ by a
           factor of a hundred. For minimum-variance weights the estimators were close: the realized volatility of the portfolios they built ranged only from{' '}
           {pct(Math.min(...Object.values(cov.test).map((x) => x.minVarVol)), 1)} to {pct(Math.max(...Object.values(cov.test).map((x) => x.minVarVol)), 1)}.
-        </p>
+          </p>
+        </More>
       </Card>
 
       <Card
@@ -208,7 +226,7 @@ export const Evidence = memo(function Evidence() {
             return [alloc.methods[m], num(s.sharpe), num(s.inSampleSharpe ?? NaN), pct(s.vol, 1), pct(s.maxDD, 0), pct(s.turnover, 0), m === 'equal' ? '—' : pct(s.beatsEqualSharpe, 0)];
           })}
         />
-        <p className="mt-3 max-w-prose text-sm text-ink-2">
+        <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
           No method reliably beat equal weight on Sharpe ratio. Minimum variance, HRP and risk parity did what they are built for, lower volatility and shallower
           drawdowns, and their results on new data matched their backtests. Max Sharpe's backtest overstated what it delivered by{' '}
           {num((lw.all.maxsharpe.inSampleSharpe ?? 0) - lw.all.maxsharpe.sharpe)} in Sharpe ratio, the largest gap of any method.
@@ -233,7 +251,7 @@ export const Evidence = memo(function Evidence() {
             num(c.test.switchesPerYear, 1),
           ])}
         />
-        <p className="mt-3 max-w-prose text-sm text-ink-2">
+        <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
           The model fits unseen years better than a single bell curve and its most turbulent regime was followed by above-median volatility{' '}
           {pct(reg.test.topRegimeHighVolShare, 0)} of the time. Last month's volatility on its own ranked the next month better, though, so read the regimes as a summary of
           the market's mood rather than a signal. The default of three regimes on a one-month window had the best fit and the most useful regime label of the four settings before 2014, and was kept.

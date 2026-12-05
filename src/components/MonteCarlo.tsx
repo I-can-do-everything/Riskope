@@ -5,7 +5,7 @@ import { compactMoney, currencySymbol, money, pct } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import { LIMITS, SIM_COUNTS, type McSettings } from '../lib/state';
-import { Card, CardSkeleton, ChartFigure, Field, Kpi, Legend, Notice, NumInput, Segmented, Skeleton, TooltipBox, inputCls } from './ui';
+import { Card, CardSkeleton, ChartFigure, Field, FigureRow, Kpi, Legend, Notice, NumInput, Segmented, Skeleton, TooltipBox, inputCls, niceTicks, Select } from './ui';
 import { ReliabilityNote } from './Reliability';
 import { CALIBRATED_ADJUSTMENT } from '../core/montecarlo';
 import { NOTES } from '../lib/reliability';
@@ -93,12 +93,14 @@ export const MonteCarlo = memo(function MonteCarlo({
   }, [res, shownYears]);
 
   const last = res ? res.months.length - 1 : 0;
+  const yTicks = useMemo(() => niceTicks(data.reduce((m, d) => Math.max(m, d.p95, d.inv), 0), 5), [data]);
   const band50 = `color-mix(in srgb, ${S} 26%, transparent)`;
   const band90 = `color-mix(in srgb, ${S} 12%, transparent)`;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-10">
       <Card
+        flush
         title="Simulation inputs"
         subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's money."
         right={
@@ -113,79 +115,60 @@ export const MonteCarlo = memo(function MonteCarlo({
           />
         }
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Field label="Years" help="1 to 60.">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3 xl:grid-cols-6">
+          <Field label="Years" help="1 to 60">
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={years} min={LIMITS.mcYears[0]} max={LIMITS.mcYears[1]} onChange={(v) => set({ years: Math.round(v) })} />}
           </Field>
           <Field
-            label={`Starting amount (${currencySymbol()})`}
+            label="Starting amount"
             help={
               settings.start == null ? (
-                'Same as the sidebar.'
+                'Same as the sidebar'
               ) : (
-                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => set({ start: null })}>
+                <button type="button" className="link" onClick={() => set({ start: null })}>
                   Use the sidebar's {money(sidebarInitial)}
                 </button>
               )
             }
           >
-            {(id) => <NumInput id={id} className={`${inputCls} num`} value={start} min={LIMITS.mcStart[0]} max={LIMITS.mcStart[1]} step={1000} onChange={(v) => set({ start: v })} />}
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={start} format={(v) => money(v)} min={LIMITS.mcStart[0]} max={LIMITS.mcStart[1]} step={1000} onChange={(v) => set({ start: v })} />}
           </Field>
           <Field
-            label={`Monthly amount (${currencySymbol()})`}
+            label="Monthly amount"
             hint={`Added each month. Use a negative number to model withdrawals, for example -2000 to take out ${money(2000)} a month.`}
             help={
               settings.monthly == null ? (
-                'Same as the sidebar.'
+                'Same as the sidebar'
               ) : (
-                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => set({ monthly: null })}>
+                <button type="button" className="link" onClick={() => set({ monthly: null })}>
                   Use the sidebar's {money(sidebarMonthly)}
                 </button>
               )
             }
           >
-            {(id) => <NumInput id={id} className={`${inputCls} num`} value={contrib} min={LIMITS.mcMonthly[0]} max={LIMITS.mcMonthly[1]} step={100} onChange={(v) => set({ monthly: v })} />}
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={contrib} format={(v) => money(v)} min={LIMITS.mcMonthly[0]} max={LIMITS.mcMonthly[1]} step={100} onChange={(v) => set({ monthly: v })} />}
           </Field>
-          <Field label="Inflation (%)" hint="Used to express every result in today's money." help="-5 to 20.">
+          <Field label="Inflation (%)" hint="Used to express every result in today's money." help={'\u22125 to 20'}>
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={inflation} min={LIMITS.mcInflation[0]} max={LIMITS.mcInflation[1]} step={0.25} onChange={(v) => set({ inflation: v })} />}
           </Field>
-          <Field label={`Goal (${currencySymbol()})`}>
-            {(id) => <NumInput id={id} className={`${inputCls} num`} value={target} min={LIMITS.mcGoal[0]} max={LIMITS.mcGoal[1]} step={10000} onChange={(v) => set({ goal: v })} />}
+          <Field label="Goal">
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={target} format={(v) => money(v)} min={LIMITS.mcGoal[0]} max={LIMITS.mcGoal[1]} step={10000} onChange={(v) => set({ goal: v })} />}
           </Field>
           <Field label="Simulations" hint="More paths give steadier percentiles but take longer. 2,000 is plenty for most questions.">
             {(id) => (
-              <select id={id} className={inputCls} value={sims} onChange={(e) => set({ sims: +e.target.value })}>
+              <Select id={id} value={sims} onChange={(e) => set({ sims: +e.target.value })}>
                 {SIM_COUNTS.map((s) => (
                   <option key={s} value={s}>
                     {s.toLocaleString()}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Field>
         </div>
-        <p role="status" className="mt-3 h-5 text-xs text-ink-2">
+        <p role="status" className="mt-4 h-5 text-xs text-ink-3">
           {job.pending ? `Running ${sims.toLocaleString()} simulations…` : res ? `${(job.input?.sims ?? sims).toLocaleString()} simulations done.` : ''}
         </p>
-        <ReliabilityNote className="mt-3">
-          {model === 'calibrated' ? (
-            <>
-              {res?.adjustment && (
-                <>
-                  For this portfolio the simulation grows at {pct(Math.expm1(res.adjustment.drift))} a year on average before inflation, instead of the backtest's{' '}
-                  {pct(Math.expm1(res.adjustment.historicalDrift))}
-                  {Math.abs(res.adjustment.scale - 1) >= 0.02
-                    ? `, and spreads outcomes ${pct(Math.abs(res.adjustment.scale - 1), 0)} ${res.adjustment.scale > 1 ? 'wider' : 'narrower'} because today's volatility is ${res.adjustment.scale > 1 ? 'above' : 'below'} its long-run level`
-                    : ''}
-                  .{' '}
-                </>
-              )}
-              {NOTES.montecarlo.calibrated}
-            </>
-          ) : (
-            NOTES.montecarlo.history
-          )}
-        </ReliabilityNote>
       </Card>
 
       {job.error && !job.pending && (
@@ -197,13 +180,13 @@ export const MonteCarlo = memo(function MonteCarlo({
       )}
 
       {!res && !job.error && (
-        <div className="space-y-4" aria-hidden>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="space-y-10" aria-hidden>
+          <div className="grid grid-cols-2 gap-6 py-6 rule-tb xl:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="rounded-lg border border-line bg-surface px-4 py-3">
+              <div key={i}>
                 <Skeleton className="h-4 w-24" />
-                <Skeleton className="mt-2 h-7 w-28" />
-                <Skeleton className="mt-2 h-3 w-32" />
+                <Skeleton className="mt-3 h-9 w-32" />
+                <Skeleton className="mt-2 h-3 w-36" />
               </div>
             ))}
           </div>
@@ -212,8 +195,8 @@ export const MonteCarlo = memo(function MonteCarlo({
       )}
 
       {res && (
-        <div className={`space-y-4 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className={`space-y-10 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
+          <FigureRow cols="lg:grid-cols-4" className="sm:grid-cols-2">
             <Kpi
               label="Median outcome"
               value={money(res.percentiles.p50[last])}
@@ -244,9 +227,9 @@ export const MonteCarlo = memo(function MonteCarlo({
                 sub={`The median path's worst drawdown is ${pct(res.worstDrawdownMedian, 0)}.`}
               />
             )}
-          </div>
+          </FigureRow>
 
-          <Card title="Projected value in today's money">
+          <Card flush title="Projected value in today's money">
             <div className="mb-2">
               <Legend
                 items={[
@@ -254,7 +237,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                   { color: band50, label: 'Middle half of paths (25th to 75th)', kind: 'box' },
                   { color: band90, label: '90% of paths (5th to 95th)', kind: 'box' },
                   // with withdrawals the running total of money put in turns negative, which is not a useful reference line
-                  ...(shownMonthly >= 0 ? [{ color: C.ink2, label: "Money put in (today's $)", dashed: true }] : []),
+                  ...(shownMonthly >= 0 ? [{ color: C.ink2, label: `Money put in (today's ${currencySymbol()})`, dashed: true }] : []),
                 ]}
               />
             </div>
@@ -272,8 +255,8 @@ export const MonteCarlo = memo(function MonteCarlo({
               <ResponsiveContainer>
                 <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} />
-                  <XAxis dataKey="m" type="number" domain={[0, 'dataMax']} tickFormatter={(m) => `Y${Math.round(m / 12)}`} ticks={ticks} />
-                  <YAxis tickFormatter={compactMoney} width={52} domain={[0, 'auto']} />
+                  <XAxis dataKey="m" type="number" domain={[0, 'dataMax']} tickFormatter={(m) => (m === 0 ? 'Now' : `${Math.round(m / 12)}y`)} ticks={ticks} />
+                  <YAxis tickFormatter={compactMoney} width={52} domain={[0, yTicks[yTicks.length - 1]]} ticks={yTicks} interval={0} />
                   <Tooltip
                     content={({ active, payload, label }) => {
                       const p = payload?.[0]?.payload;
@@ -287,7 +270,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                             { color: S, label: 'Median', value: money(p.p50) },
                             { label: '25th percentile', value: money(p.p25) },
                             { label: '5th percentile', value: money(p.p5) },
-                            ...(shownMonthly >= 0 ? [{ label: "Put in (today's $)", value: money(p.inv) }] : []),
+                            ...(shownMonthly >= 0 ? [{ label: `Put in (today's ${currencySymbol()})`, value: money(p.inv) }] : []),
                           ]}
                         />
                       );
@@ -303,6 +286,25 @@ export const MonteCarlo = memo(function MonteCarlo({
           </Card>
         </div>
       )}
+      <ReliabilityNote>
+        {model === 'calibrated' ? (
+          <>
+            {res?.adjustment && (
+              <>
+                For this portfolio the simulation grows at {pct(Math.expm1(res.adjustment.drift))} a year on average before inflation, instead of the backtest's{' '}
+                {pct(Math.expm1(res.adjustment.historicalDrift))}
+                {Math.abs(res.adjustment.scale - 1) >= 0.02
+                  ? `, and spreads outcomes ${pct(Math.abs(res.adjustment.scale - 1), 0)} ${res.adjustment.scale > 1 ? 'wider' : 'narrower'} because today's volatility is ${res.adjustment.scale > 1 ? 'above' : 'below'} its long-run level`
+                  : ''}
+                .{' '}
+              </>
+            )}
+            {NOTES.montecarlo.calibrated}
+          </>
+        ) : (
+          NOTES.montecarlo.history
+        )}
+      </ReliabilityNote>
     </div>
   );
 });

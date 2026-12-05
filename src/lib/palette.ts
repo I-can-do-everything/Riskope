@@ -3,57 +3,83 @@ import { useTheme, type Theme } from './theme';
 /**
  * Chart colours, one set per theme. Values are concrete hex (SVG presentation
  * attributes cannot read CSS variables reliably), so charts re-render on theme change.
+ * The brand oxblood is never used here: it marks identity and actions, not data.
  *
  * Categorical slots, fixed order, never cycled. Validated with the dataviz skill's
- * validate_palette.js against the real chart surfaces:
- *   light on #ffffff: adjacent (4 slots) PASS, worst CVD dE 10.7, normal-vision 24.5,
- *                     all >= 3:1; first 3 slots PASS --pairs all (CVD 10.7, normal 19.7)
- *   dark on #111b2b:  adjacent (4 slots) PASS, worst CVD dE 12.9, normal-vision 23.2,
- *                     all >= 3:1; first 3 slots PASS --pairs all (CVD 13.5, normal 18.8)
- * Scatter-type charts (frontier) use at most the first three slots plus neutral grey.
- * Neutral grey keeps 3:1 against both the surface and the surface-2 bar track
- * (light #7b8698: 3.7 / 3.2, dark #6f7d93: 4.1 / 3.6).
+ * validate_palette.js against the real page surfaces:
+ *   light on paper #f3eee5: adjacent (4 slots) PASS, worst CVD dE 9.0, normal-vision 19.4,
+ *                           all >= 3:1; first 3 slots PASS --pairs all (normal-vision 16.4)
+ *   dark on paper #13100e:  adjacent (4 slots) PASS, worst CVD dE 9.6, normal-vision 19.0,
+ *                           all >= 3:1; first 3 slots PASS --pairs all (normal-vision 16.1)
+ * Scatter-type charts (frontier) and the regime chart use at most the first three slots
+ * plus neutral, because four slots do not pass all-pairs. Neutral is for context marks
+ * (single assets, capital weight): 3.3:1 on paper light, 3.4:1 dark.
+ *
+ * The correlation heatmap uses a stepped diverging scale: blue for pairs that offset
+ * each other, ochre for pairs that move together, a neutral grey midpoint for |r| < 0.1
+ * and four equal steps per arm. Each arm passes validate_palette.js --ordinal (one hue,
+ * monotone lightness, step gaps >= 0.06, nearest step >= 2:1 on paper) in both themes,
+ * opposite steps of equal size stay apart under protanopia and deuteranopia
+ * (dE >= 16.5 light, >= 16.7 dark) and for normal vision (>= 18.1), the midpoint stays
+ * >= 16.3 from the first step of each arm, and every cell label keeps >= 4.5:1 in
+ * whichever of ink or paper is darker or lighter enough (see DIV_TEXT).
  */
 export interface ChartPalette {
   series: [string, string, string, string];
-  /** Neutral marks that are context, not data identity (single assets, capital weight bars). */
   neutral: string;
   surface: string;
   ink: string;
   ink2: string;
+  ink3: string;
   axis: string;
-  /** Diverging poles and midpoint for the correlation heatmap. */
-  divNeg: string;
-  divMid: string;
-  divPos: string;
-  /** Ordered regime colours keyed by regime name, so colour follows the regime. */
+  grid: string;
+  /** Diverging scale: midpoint, then four steps per arm from small to large. */
+  div: { mid: string; neg: [string, string, string, string]; pos: [string, string, string, string] };
+  /** Label colour for each diverging fill, chosen for >= 4.5:1. */
+  divText: Record<string, string>;
+  /** Regime colours keyed by name, from the first three categorical slots. */
   regime: Record<string, string>;
 }
 
+const LIGHT_DIV = { mid: '#e1e1e1', neg: ['#7cacdf', '#5c95ce', '#1e67a9', '#004d89'], pos: ['#cf9c69', '#bc8346', '#935300', '#763a00'] } as ChartPalette['div'];
+const DARK_DIV = { mid: '#2c2c2c', neg: ['#24527f', '#32669a', '#4d8fd0', '#73b6fa'], pos: ['#71440b', '#895618', '#bb7a2f', '#e5a159'] } as ChartPalette['div'];
+
 const LIGHT: ChartPalette = {
-  series: ['#2563c9', '#d4600f', '#0f8a74', '#7a52c7'],
-  neutral: '#7b8698',
-  surface: '#ffffff',
-  ink: '#0f1b2d',
-  ink2: '#3f4c60',
-  axis: '#c3c9d3',
-  divNeg: '#2563c9',
-  divMid: '#eef1f5',
-  divPos: '#c0362c',
-  regime: { Calm: '#0f8a74', Normal: '#7a52c7', Choppy: '#2563c9', Turbulent: '#d4600f', Crisis: '#d4600f' },
+  series: ['#2a5f9e', '#b8741a', '#16866a', '#7a5aa8'],
+  neutral: '#8a8077',
+  surface: '#f3eee5',
+  ink: '#1a1512',
+  ink2: '#5c534b',
+  ink3: '#6b625a',
+  axis: 'rgba(26,21,18,0.32)',
+  grid: 'rgba(26,21,18,0.08)',
+  div: LIGHT_DIV,
+  // light: ink on the pale steps, paper on the two deep ones
+  divText: Object.fromEntries([
+    [LIGHT_DIV.mid, '#1a1512'],
+    ...LIGHT_DIV.neg.map((c, i) => [c, i < 2 ? '#1a1512' : '#f3eee5']),
+    ...LIGHT_DIV.pos.map((c, i) => [c, i < 2 ? '#1a1512' : '#f3eee5']),
+  ]),
+  regime: { Calm: '#16866a', Choppy: '#2a5f9e', Turbulent: '#b8741a', Normal: '#2a5f9e', Crisis: '#b8741a' },
 };
 
 const DARK: ChartPalette = {
-  series: ['#4d8ff0', '#e2772a', '#1fb39a', '#a688ee'],
-  neutral: '#6f7d93',
-  surface: '#111b2b',
-  ink: '#e6ebf2',
-  ink2: '#b0bccd',
-  axis: '#3a4862',
-  divNeg: '#4d8ff0',
-  divMid: '#243149',
-  divPos: '#ff7b72',
-  regime: { Calm: '#1fb39a', Normal: '#a688ee', Choppy: '#4d8ff0', Turbulent: '#e2772a', Crisis: '#e2772a' },
+  series: ['#5a94da', '#c98d2a', '#25a07f', '#9d7fd9'],
+  neutral: '#6f665d',
+  surface: '#13100e',
+  ink: '#ece6dc',
+  ink2: '#a89d92',
+  ink3: '#8f847a',
+  axis: 'rgba(236,230,220,0.3)',
+  grid: 'rgba(236,230,220,0.07)',
+  div: DARK_DIV,
+  // dark: ink on the deep steps, paper on the two bright ones
+  divText: Object.fromEntries([
+    [DARK_DIV.mid, '#ece6dc'],
+    ...DARK_DIV.neg.map((c, i) => [c, i < 2 ? '#ece6dc' : '#13100e']),
+    ...DARK_DIV.pos.map((c, i) => [c, i < 2 ? '#ece6dc' : '#13100e']),
+  ]),
+  regime: { Calm: '#25a07f', Choppy: '#5a94da', Turbulent: '#c98d2a', Normal: '#5a94da', Crisis: '#c98d2a' },
 };
 
 export const paletteFor = (t: Theme) => (t === 'dark' ? DARK : LIGHT);
@@ -62,21 +88,14 @@ export function usePalette(): ChartPalette {
   return paletteFor(useTheme().theme);
 }
 
-const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const lum = ([r, g, b]: number[]) => {
-  const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
+/** Bin edges of the stepped diverging scale, on |r|. */
+export const DIV_STEPS = [0.1, 0.3, 0.5, 0.7] as const;
 
-/** Diverging scale for values in [-1, 1]; returns the fill and a text colour that keeps 4.5:1. */
+/** Diverging fill for a value in [-1, 1], with a label colour that keeps 4.5:1. */
 export function diverging(p: ChartPalette, v: number): { fill: string; text: string } {
-  const t = Math.min(1, Math.abs(v));
-  const a = hex(p.divMid);
-  const b = hex(v < 0 ? p.divNeg : p.divPos);
-  const c = a.map((x, i) => Math.round(x + (b[i] - x) * t));
-  const L = lum(c);
-  // pick whichever of near-black / white has more contrast
-  const dark = (L + 0.05) / (lum(hex('#0f1b2d')) + 0.05);
-  const light = 1.05 / (L + 0.05);
-  return { fill: `rgb(${c.join(',')})`, text: dark >= light ? '#0f1b2d' : '#ffffff' };
+  const a = Math.abs(v);
+  let step = -1;
+  for (let i = 0; i < DIV_STEPS.length; i++) if (a >= DIV_STEPS[i] - 1e-9) step = i;
+  const fill = step < 0 ? p.div.mid : (v < 0 ? p.div.neg : p.div.pos)[step];
+  return { fill, text: p.divText[fill] };
 }

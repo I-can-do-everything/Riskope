@@ -23,6 +23,8 @@ jobs:
       - run: npm ci --ignore-scripts
       # Exits non-zero and writes nothing unless every symbol refreshed and passed validation.
       - run: npm run data
+      # The landing page quotes figures computed from the snapshot; recompute them with it.
+      - run: npm run landing:figures
       # Check the new snapshot before anything is committed (pushes made with GITHUB_TOKEN do not trigger CI).
       - run: npm test
       - run: npm run typecheck
@@ -33,7 +35,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data
+          git add public/data src/landing/figures.json
           if git diff --cached --quiet; then echo "No changes."; exit 0; fi
           git commit -m "chore(data): refresh price snapshot"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:${GITHUB_REF_NAME}

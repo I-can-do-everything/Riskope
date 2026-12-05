@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, Loader2, RotateCcw, X } from 'lucide-react';
+import { Check, Link2, Loader2, RotateCcw, X } from 'lucide-react';
 import { Sidebar, type HoldingStatus } from './components/Sidebar';
 import { Overview } from './components/Overview';
 import { Optimize } from './components/Optimize';
@@ -8,18 +8,17 @@ import { MonteCarlo } from './components/MonteCarlo';
 import { Correlation } from './components/Correlation';
 import { Evidence, OPEN_EVIDENCE_EVENT } from './components/Reliability';
 import { Live } from './components/Live';
-import { Button, CardSkeleton, Logo, Notice, Skeleton, Tabs } from './components/ui';
+import { Button, CardSkeleton, Notice, Skeleton, Tabs, Wordmark } from './components/ui';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/About';
-import { rangeLabel } from './lib/analysis';
 import { forgetSeries, loadFx, loadIndex, loadSeries, registerUpload, sourceOf, type AssetInfo } from './lib/data';
 import { majorCurrency } from './core/fx';
-import { setMoneyCurrency } from './lib/format';
+import { longDay, setMoneyCurrency } from './lib/format';
 import { DataWarnings } from './components/DataCoverage';
-import { decodeStateWithNotes, encodeState, MAX_HOLDINGS, type AppState, type Holding, type McSettings, type RegimeSettings, type Tab } from './lib/state';
+import { decodeStateWithNotes, encodeState, matchPreset, MAX_HOLDINGS, type AppState, type Holding, type McSettings, type RegimeSettings, type Tab } from './lib/state';
 import { checkPriceSeries, type PriceSeries } from './core/series';
 import { parseCsvOffThread, useComputed, type Jobs } from './lib/compute';
-import { AUTHOR, REPO_URL } from './lib/site';
+import { AUTHOR } from './lib/site';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
@@ -51,6 +50,7 @@ export default function App() {
   const [series, setSeries] = useState<Record<string, PriceSeries>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [about, setAbout] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [announce, setAnnounce] = useState('');
   const [undo, setUndo] = useState<{ message: string; before: Holding[]; after: Holding[] } | null>(null);
   const [uploadWarning, setUploadWarning] = useState('');
@@ -303,172 +303,207 @@ export default function App() {
     [symbols],
   );
 
-  const subtitle = a ? (
+  const share = async () => {
+    try {
+      // Built from the state on screen, not the address bar, so the link always matches what you see.
+      await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}#${encodeState(state)}`);
+      setCopied(true);
+      const held = state.uploads.filter((u) => state.holdings.some((h) => h.symbol === u));
+      setAnnounce(
+        `Link copied. Anyone who opens it sees this portfolio and these settings.${held.length ? ` It does not carry the uploaded prices for ${listNames(held)}, which have to be uploaded again.` : ''}`,
+      );
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setAnnounce('Copying failed. Copy the address from the browser bar instead; it already contains this portfolio.');
+    }
+  };
+
+  const preset = matchPreset(state.holdings);
+  const portName = preset?.name ?? (state.holdings.length === 1 ? state.holdings[0].symbol : 'Your portfolio');
+  const nDays = a?.aligned.days.length ?? 0;
+  const dateline = a ? (
     <>
-      Backtest from <span className="num">{rangeLabel(a).replace(' → ', ' to ')}</span>
-      {a.base !== 'USD' && <> in {a.base}</>}
-      {a.limitingSymbol && <>, starting when {a.limitingSymbol} has data</>}
-      {excluded.length > 0 && <>, without {listNames(excluded)}</>}.
+      {longDay(a.aligned.days[0])} to {longDay(a.aligned.days[nDays - 1])}
+      <span aria-hidden> · </span>
+      <span className="sr-only">, </span>
+      {nDays.toLocaleString('en-US')} trading days
+      {a.base !== 'USD' && (
+        <>
+          <span aria-hidden> · </span>
+          <span className="sr-only">, </span>in {a.base}
+        </>
+      )}
+      {a.limitingSymbol && (
+        <>
+          <span aria-hidden> · </span>
+          <span className="sr-only">, </span>starts when {a.limitingSymbol} has data
+        </>
+      )}
+      {excluded.length > 0 && (
+        <>
+          <span aria-hidden> · </span>
+          <span className="sr-only">, </span>without {listNames(excluded)}
+        </>
+      )}
     </>
   ) : loading || fxLoading ? (
-    loadingSyms.length === 0 ? `Loading ${fxNeeded.filter((c) => !fx[c]).join(', ')} exchange rates…` : `Loading price history for ${loadingSyms.length > 4 ? `${loadingSyms.slice(0, 4).join(', ')} and ${loadingSyms.length - 4} more` : listNames(loadingSyms)}…`
+    loadingSyms.length === 0 ? `Loading ${fxNeeded.filter((c) => !fx[c]).join(', ')} exchange rates` : `Loading prices for ${loadingSyms.length > 4 ? `${loadingSyms.slice(0, 4).join(', ')} and ${loadingSyms.length - 4} more` : listNames(loadingSyms)}`
   ) : comp.pending ? (
-    `Calculating results for ${holdingCount} ${holdingCount === 1 ? 'holding' : 'holdings'}…`
+    `Calculating results for ${holdingCount} ${holdingCount === 1 ? 'holding' : 'holdings'}`
   ) : error ? (
-    'There are no results for this portfolio yet. The message below says what to change.'
+    'No results yet'
   ) : (
-    'Waiting for a valid portfolio.'
+    'Waiting for a valid portfolio'
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="min-h-screen">
       <a href="#results" className="skip-link">
         Skip to results
       </a>
-      <header className="sticky top-0 z-40 border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
-          <a href="/" className="flex shrink-0 items-center gap-2 rounded-md" aria-label="Riskope home page">
-            <Logo className="h-7 w-7" />
-            <span className="text-md font-semibold tracking-tight">Riskope</span>
+      <header className="sticky top-0 z-40 bg-paper shadow-[inset_0_-1px_0_var(--rule)]">
+        <div className="flex flex-wrap items-stretch lg:flex-nowrap">
+          <a href="/" className="flex h-14 shrink-0 items-center bg-paper-2 px-4 focus-visible:outline-offset-[-2px] sm:px-6 lg:w-[304px]" aria-label="Riskope home page">
+            <Wordmark />
           </a>
-          <span className="hidden text-sm text-ink-3 md:inline">Portfolio risk lab</span>
-          <div className="flex-1" />
-          {updated && (
-            <span className="hidden text-xs text-ink-3 lg:inline">
-              Data snapshot <span className="num">{updated}</span>
-            </span>
-          )}
-          <ThemeToggle />
-          <button type="button" onClick={() => setAbout(true)} className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
-            About
-          </button>
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink sm:inline-flex"
-          >
-            <Code2 size={16} aria-hidden /> Source
-          </a>
+          <nav aria-label="Result views" className="order-3 h-12 w-full px-4 shadow-[inset_0_1px_0_var(--rule)] sm:px-6 lg:order-none lg:h-14 lg:w-auto lg:min-w-0 lg:flex-1 lg:pl-10 lg:pr-0 lg:shadow-none">
+            <Tabs<Tab> value={state.tab} onChange={setTab} items={TABS} label="Result views" idPrefix="main" />
+          </nav>
+          <div className="ml-auto flex h-14 shrink-0 items-center gap-1 pl-2 pr-3 sm:gap-2 sm:pr-6">
+            <button
+              type="button"
+              onClick={() => setAbout(true)}
+              className="inline-flex h-10 items-center rounded-md px-2 text-base font-medium text-ink-2 transition-colors hover:bg-paper-2 hover:text-ink"
+            >
+              Method
+            </button>
+            <ThemeToggle />
+            <Button variant="primary" onClick={share} className="ml-1 max-sm:w-10 max-sm:px-0 sm:ml-2" aria-label={copied ? 'Link copied' : 'Copy link to this portfolio'}>
+              {copied ? <Check size={16} aria-hidden /> : <Link2 size={16} aria-hidden />}
+              <span className="hidden sm:inline">{copied ? 'Link copied' : 'Copy link'}</span>
+            </Button>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-5 px-3 py-4 sm:px-5 sm:py-5 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
-        <h1 className="sr-only">Riskope portfolio risk lab</h1>
-        <Sidebar
-          state={state}
-          setState={setState}
-          assets={assets}
-          status={status}
-          onUpload={onUpload}
-          onAnnounce={setAnnounce}
-          onReplaceHoldings={replaceHoldings}
-          onRetry={retry}
-          uploadWarning={uploadWarning}
-        />
+      <div className="grid lg:grid-cols-[304px_minmax(0,1fr)]">
+        <div className="bg-paper-2">
+          <Sidebar
+            state={state}
+            setState={setState}
+            assets={assets}
+            status={status}
+            onUpload={onUpload}
+            onAnnounce={setAnnounce}
+            onReplaceHoldings={replaceHoldings}
+            onRetry={retry}
+            uploadWarning={uploadWarning}
+            updated={updated}
+          />
+        </div>
 
-        <div id="results" tabIndex={-1} className="min-w-0 scroll-mt-[-2.75rem] outline-none">
-          <div className="mb-4 flex items-end justify-between gap-x-4">
-            <div className="min-w-0">
-              <h2 className="text-xl font-semibold tracking-tight">Results</h2>
-              <p className="text-sm text-ink-2">{subtitle}</p>
+        <main id="results" tabIndex={-1} className="min-w-0 px-4 pb-12 pt-8 outline-none sm:px-6 lg:px-10">
+          <div className="mx-auto max-w-[1240px]">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div className="min-w-0">
+                <h1 className="serif text-fig text-ink">
+                  {portName} <span className="text-ink-3">against {a?.benchmark.symbol ?? state.benchmark}</span>
+                </h1>
+                <p className="num mt-2 text-xs leading-4 text-ink-3">{dateline}</p>
+              </div>
+              <p role="status" className={`flex h-6 shrink-0 items-center gap-2 text-xs text-ink-3 transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}>
+                {busy && (
+                  <>
+                    <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />
+                    <span className="sr-only sm:not-sr-only">{loading ? `Loading ${loadingSyms.length} ${loadingSyms.length === 1 ? 'price history' : 'price histories'}` : a ? 'Updating results' : 'Calculating'}</span>
+                  </>
+                )}
+              </p>
             </div>
-            <p role="status" className={`flex h-6 shrink-0 items-center gap-1.5 text-xs text-ink-2 transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}>
-              {busy && (
-                <>
-                  <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />
-                  {/* On a phone the spinner alone keeps the heading row from growing; the text is still announced. */}
-                  <span className="sr-only sm:not-sr-only">{loading ? `Loading ${loadingSyms.length} ${loadingSyms.length === 1 ? 'price history' : 'price histories'}…` : a ? 'Updating results…' : 'Calculating…'}</span>
-                </>
+
+            <div
+              role="tabpanel"
+              id="main-panel"
+              aria-labelledby={`main-tab-${state.tab}`}
+              aria-busy={busy}
+              className="mt-8 min-w-0"
+            >
+              {linkNotes.length > 0 && (
+                <div className="mb-6">
+                  <Notice tone="warn" title="The link was adjusted" onDismiss={() => setLinkNotes([])} dismissLabel="Dismiss the note about the link">
+                    {linkNotes.join(' ')}
+                  </Notice>
+                </div>
               )}
-            </p>
-          </div>
+              {excluded.length > 0 && !error && (a || comp.pending) && (
+                <div className="mb-6" role="status">
+                  <Notice tone="warn" title={`${listNames(excluded)} ${excluded.length === 1 ? 'is' : 'are'} not in these results`}>
+                    {excluded.length === 1 ? 'Its prices' : 'Their prices'} could not be loaded, so the results cover the other holdings only, with their weights scaled up to 100%. Use
+                    Try again next to the holding in the list, upload its prices as a CSV, or remove it.
+                  </Notice>
+                </div>
+              )}
+              {error && !standalone && (
+                <div role="alert" className="mb-6">
+                  <Notice tone="error" title="No results yet">
+                    {error}
+                  </Notice>
+                </div>
+              )}
+              {!standalone && a && !error && (
+                <DataWarnings
+                  coverage={a.coverage}
+                  held={state.holdings.map((h) => h.symbol)}
+                  onRemove={(syms) => replaceHoldings(state.holdings.filter((h) => !syms.includes(h.symbol)), `Removed ${listNames(syms)}.`)}
+                />
+              )}
+              {state.tab === 'reliability' && <Evidence />}
+              {state.tab === 'live' && <Live holdings={state.holdings} uploads={state.uploads} base={state.base} amount={state.initial} onAnnounce={setAnnounce} />}
+              {!standalone && !a && !error && <ResultsSkeleton />}
+              {!standalone && a && !error && (
+                <div className={`transition-opacity duration-200 ${busy ? 'opacity-60' : ''}`}>
+                  {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} name={portName} />}
+                  {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}
+                  {state.tab === 'regimes' && <Regimes a={a} settings={state.regimes} onChange={setRegimes} />}
+                  {state.tab === 'montecarlo' && <MonteCarlo a={a} sidebarInitial={state.initial} sidebarMonthly={state.monthly} settings={state.mc} onChange={setMc} />}
+                  {state.tab === 'correlation' && <Correlation a={a} />}
+                </div>
+              )}
+            </div>
 
-          <div className="tabbar sticky top-14 z-30 -mx-3 mb-4 border-b border-line bg-bg px-3 sm:-mx-5 sm:px-5">
-            <Tabs<Tab> value={state.tab} onChange={setTab} items={TABS} label="Result views" idPrefix="main" />
+            <footer className="mt-16 flex flex-col gap-2 pt-6 text-xs text-ink-3 rule-t md:flex-row md:items-baseline md:justify-between md:gap-8">
+              <p className="max-w-[40rem]">Riskope is an educational tool and not investment advice. Past performance does not guarantee future results.</p>
+              <p className="shrink-0">
+                Designed and built by{' '}
+                <a href={AUTHOR.site} target="_blank" rel="noreferrer" className="link text-ink-2">
+                  {AUTHOR.name}
+                </a>
+                <span aria-hidden> · </span>
+                <a href={AUTHOR.github} target="_blank" rel="noreferrer" className="link text-ink-2">
+                  GitHub
+                </a>
+                <span aria-hidden> · </span>
+                <a href={AUTHOR.linkedin} target="_blank" rel="noreferrer" className="link text-ink-2">
+                  LinkedIn
+                </a>
+              </p>
+            </footer>
           </div>
-
-          <div role="tabpanel" id="main-panel" aria-labelledby={`main-tab-${state.tab}`} aria-busy={busy} className="min-w-0">
-            {linkNotes.length > 0 && (
-              <div className="mb-4">
-                <Notice tone="warn" title="The link was adjusted" onDismiss={() => setLinkNotes([])} dismissLabel="Dismiss the note about the link">
-                  {linkNotes.join(' ')}
-                </Notice>
-              </div>
-            )}
-            {excluded.length > 0 && !error && (a || comp.pending) && (
-              <div className="mb-4" role="status">
-                <Notice tone="warn" title={`${listNames(excluded)} ${excluded.length === 1 ? 'is' : 'are'} not in these results`}>
-                  {excluded.length === 1 ? 'Its prices' : 'Their prices'} could not be loaded, so the results cover the other holdings only, with their weights scaled up to 100%. Use
-                  Try again next to the holding in the portfolio list, upload its prices as a CSV, or remove it.
-                </Notice>
-              </div>
-            )}
-            {error && !standalone && (
-              <div role="alert" className="mb-4">
-                <Notice tone="error" title="No results yet">
-                  {error}
-                </Notice>
-              </div>
-            )}
-            {!standalone && a && !error && (
-              <DataWarnings
-                coverage={a.coverage}
-                held={state.holdings.map((h) => h.symbol)}
-                onRemove={(syms) => replaceHoldings(state.holdings.filter((h) => !syms.includes(h.symbol)), `Removed ${listNames(syms)}.`)}
-              />
-            )}
-            {state.tab === 'reliability' && <Evidence />}
-            {state.tab === 'live' && <Live holdings={state.holdings} uploads={state.uploads} base={state.base} amount={state.initial} onAnnounce={setAnnounce} />}
-            {!standalone && !a && !error && <ResultsSkeleton />}
-            {!standalone && a && !error && (
-              <div className={`transition-opacity duration-150 ${busy ? 'opacity-60' : ''}`}>
-                {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} />}
-                {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}
-                {state.tab === 'regimes' && <Regimes a={a} settings={state.regimes} onChange={setRegimes} />}
-                {state.tab === 'montecarlo' && <MonteCarlo a={a} sidebarInitial={state.initial} sidebarMonthly={state.monthly} settings={state.mc} onChange={setMc} />}
-                {state.tab === 'correlation' && <Correlation a={a} />}
-              </div>
-            )}
-          </div>
-        </div>
-      </main>
-
-      <footer className="border-t border-line bg-surface">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-5 text-xs text-ink-2 sm:px-5 md:flex-row md:items-center md:justify-between">
-          <p className="max-w-3xl">
-            Riskope is an educational tool and not investment advice. Past performance does not guarantee future results. Prices are adjusted daily closes from Yahoo
-            Finance.
-          </p>
-          <p>
-            Built by{' '}
-            <a href={AUTHOR.site} target="_blank" rel="noreferrer" className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-accent">
-              {AUTHOR.name}
-            </a>{' '}
-            ·{' '}
-            <a href={AUTHOR.github} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">
-              GitHub
-            </a>{' '}
-            ·{' '}
-            <a href={AUTHOR.linkedin} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">
-              LinkedIn
-            </a>
-          </p>
-        </div>
-      </footer>
+        </main>
+      </div>
 
       {undo && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-3 sm:justify-end sm:px-5 sm:pb-5">
-          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-line bg-surface py-2 pl-4 pr-2 text-sm text-ink shadow-[var(--shadow-pop)]">
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-4 sm:justify-end sm:px-6 sm:pb-6">
+          <div role="status" className="pointer-events-auto flex max-w-md items-center gap-3 rounded-md bg-ink py-2 pl-4 pr-2 text-base text-paper shadow-[var(--shadow-pop)] motion-safe:animate-[sheet-in_200ms_var(--ease-out)]">
             <p className="min-w-0">{undo.message}</p>
-            <Button size="sm" variant="secondary" onClick={doUndo} className="h-8">
-              <RotateCcw size={14} aria-hidden /> Undo
-            </Button>
+            <button type="button" onClick={doUndo} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 font-medium text-paper underline decoration-[color-mix(in_srgb,var(--paper)_45%,transparent)] underline-offset-4 hover:decoration-paper focus-visible:outline-paper">
+              <RotateCcw size={15} aria-hidden /> Undo
+            </button>
             <button
               type="button"
               aria-label="Dismiss"
               onClick={() => setUndo(null)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-paper/80 hover:text-paper focus-visible:outline-paper"
             >
               <X size={16} aria-hidden />
             </button>
@@ -486,13 +521,13 @@ export default function App() {
 
 function ResultsSkeleton() {
   return (
-    <div className="space-y-4" aria-hidden>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="rounded-lg border border-line bg-surface px-4 py-3">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="mt-2 h-7 w-24" />
-            <Skeleton className="mt-2 h-3 w-28" />
+    <div className="space-y-8" aria-hidden>
+      <div className="grid grid-cols-2 gap-6 py-6 rule-tb lg:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i}>
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="mt-3 h-9 w-28" />
+            <Skeleton className="mt-3 h-3 w-16" />
           </div>
         ))}
       </div>

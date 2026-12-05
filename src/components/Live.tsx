@@ -8,7 +8,7 @@ import { useLiveFeed } from '../lib/live';
 import { compactMoney, money, signedPct } from '../lib/format';
 import { usePalette } from '../lib/palette';
 import type { Holding } from '../lib/state';
-import { Button, Card, ChartFigure, Hint, Kpi, Notice, ScrollX, Skeleton, TooltipBox, edgeTick } from './ui';
+import { Button, Card, ChartFigure, FigureRow, Hint, Kpi, Notice, ScrollX, Skeleton, TooltipBox, edgeTick } from './ui';
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 const dayTimeFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
@@ -33,12 +33,12 @@ function priceText(x: number, currency: string): string {
   return `${x.toLocaleString('en-US', { maximumFractionDigits: digits })} ${currency}`;
 }
 
-const signedMoney = (x: number) => (Math.abs(x) < 0.5 ? money(0) : `${x > 0 ? '+' : '-'}${money(Math.abs(x))}`);
+const signedMoney = (x: number) => (Math.abs(x) < 0.5 ? money(0) : `${x > 0 ? '+' : '\u2212'}${money(Math.abs(x))}`);
 
 /** Direction in words as well as colour. */
 function Change({ value, children }: { value: number; children: string }) {
-  const cls = value > 0.00005 ? 'text-good' : value < -0.00005 ? 'text-bad' : 'text-ink-2';
-  return <span className={`num ${cls}`}>{children}</span>;
+  // The sign carries the direction; colour stays ink so red never reads as the brand.
+  return <span className={`num ${Math.abs(value) > 0.00005 ? 'text-ink' : 'text-ink-3'}`}>{children}</span>;
 }
 
 function statusText(s: MarketStatus): string {
@@ -149,67 +149,71 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
   const pad = Math.max((hi - lo) * 0.1, port.valueStart * 0.001);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-ink-2">
-          Today&rsquo;s prices for your holdings, as if {money(amount)} had been invested with your weights at the previous close. Prices refresh about once a minute
-          while a market is open and this tab is in view.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 text-sm text-ink-2">
-            <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />
+    <div className="space-y-10">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <p className="max-w-[40rem] text-xs text-ink-2">
+            Today&rsquo;s prices for your holdings, as if {money(amount)} had been invested with your weights at the previous close. Prices refresh about once a minute
+            while a market is open and this tab is in view.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={feed.refresh} disabled={paused}>
+              <RefreshCw size={14} aria-hidden /> Refresh now
+            </Button>
+            <Button size="sm" variant="secondary" onClick={togglePause}>
+              {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />} {paused ? 'Resume live updates' : 'Pause live updates'}
+            </Button>
+          </div>
+        </div>
+
+        <FigureRow className="mt-6" cols="lg:grid-cols-4">
+          {ready ? (
+            <>
+              <Kpi label="Value now" value={money(port.value)} sub={<>from {money(port.valueStart)} at the previous close</>} />
+              <Kpi
+                label={openCount ? 'Today' : 'Latest session'}
+                value={signedMoney(port.pnl)}
+                sub={
+                  <>
+                    <span className="num text-ink-2">{signedPct(port.pnlPct, 2)}</span>, {port.pnl > 0.5 ? 'up' : port.pnl < -0.5 ? 'down' : 'unchanged'} since the previous close
+                  </>
+                }
+              />
+            </>
+          ) : (
+            [0, 1].map((i) => (
+              <div key={i} aria-hidden>
+                <Skeleton className="h-4 w-16" />
+                <Skeleton className="mt-3 h-9 w-28" />
+                <Skeleton className="mt-3 h-3 w-28" />
+              </div>
+            ))
+          )}
+          <Kpi
+            label="Markets"
+            value={markets.length ? `${openCount} of ${markets.length} open` : '—'}
+            sub={markets.length === 1 ? statusText(markets[0][1].status) : 'Hours and holidays are listed below'}
+          />
+          <Kpi
+            label="Prices"
+            value={delay == null ? 'Last close' : `${Math.max(1, Math.round(delay))} min old`}
+            sub={usesFinnhub && delay != null && delay < 1.5 ? 'Real-time quotes from Finnhub, cached for up to a minute' : delayLabel(delay)}
+            hint="Measured from the time stamps of the prices themselves. Yahoo Finance delays quotes from many exchanges, often by 15 to 20 minutes outside the US, and each answer may sit in the site's cache for up to a minute so that many visitors share one request."
+          />
+        </FigureRow>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-ink-3">
+          <p aria-live="off">
+            {statusLine}
+            {feed.lastSuccess && <> Last answer received at {timeFmt.format(feed.lastSuccess)}.</>}{' '}
+            {usesFinnhub ? 'US prices are real-time quotes from Finnhub; the rest come from Yahoo Finance.' : 'Prices come from Yahoo Finance.'}
+          </p>
+          <label className="inline-flex h-8 cursor-pointer items-center gap-2 text-ink-2">
+            <input type="checkbox" className="h-4 w-4" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />
             Read out a summary every 5 minutes
           </label>
-          <Button size="sm" variant="secondary" onClick={feed.refresh} disabled={paused}>
-            <RefreshCw size={14} aria-hidden /> Refresh now
-          </Button>
-          <Button size="sm" variant={paused ? 'primary' : 'secondary'} onClick={togglePause}>
-            {paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />} {paused ? 'Resume live updates' : 'Pause live updates'}
-          </Button>
         </div>
       </div>
-
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {ready ? (
-          <>
-            <Kpi label="Value now" value={money(port.value)} sub={<>from {money(port.valueStart)} at the previous close</>} />
-            <div className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
-              <div className="text-sm text-ink-2">{openCount ? 'Today' : 'Latest session'}</div>
-              <div className="mt-1 text-xl font-medium">
-                <Change value={port.pnl}>{signedMoney(port.pnl)}</Change>
-              </div>
-              <div className="mt-1 text-xs text-ink-2">
-                <Change value={port.pnlPct}>{signedPct(port.pnlPct, 2)}</Change> {port.pnl > 0.5 ? 'up' : port.pnl < -0.5 ? 'down' : 'unchanged'} since the previous close
-              </div>
-            </div>
-          </>
-        ) : (
-          [0, 1].map((i) => (
-            <div key={i} className="rounded-lg border border-line bg-surface px-4 py-3">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="mt-2 h-7 w-24" />
-              <Skeleton className="mt-2 h-3 w-28" />
-            </div>
-          ))
-        )}
-        <Kpi
-          label="Markets"
-          value={markets.length ? `${openCount} of ${markets.length} open` : '—'}
-          sub={markets.length === 1 ? statusText(markets[0][1].status) : 'Hours and holidays are listed below'}
-        />
-        <Kpi
-          label="Prices"
-          value={delay == null ? 'Last close' : `${Math.max(1, Math.round(delay))} min old`}
-          sub={usesFinnhub && delay != null && delay < 1.5 ? 'Real-time quotes from Finnhub, cached for up to a minute' : delayLabel(delay)}
-          hint="Measured from the time stamps of the prices themselves. Yahoo Finance delays quotes from many exchanges, often by 15 to 20 minutes outside the US, and each answer may sit in the site's cache for up to a minute so that many visitors share one request."
-        />
-      </div>
-
-      <p className="text-xs text-ink-2" aria-live="off">
-        {statusLine}
-        {feed.lastSuccess && <> Last answer received at {timeFmt.format(feed.lastSuccess)}.</>}{' '}
-        {usesFinnhub ? 'US prices are real-time quotes from Finnhub; the rest come from Yahoo Finance.' : 'Prices come from Yahoo Finance.'}
-      </p>
 
       {uploaded.length > 0 && (
         <Notice title={`${uploaded.join(', ')} ${uploaded.length === 1 ? 'is' : 'are'} not in the live view`}>
@@ -265,8 +269,10 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
                   interval={0}
                   tickFormatter={stamp}
                   tick={stampTick}
+                  axisLine={false}
+                  tickLine={false}
                 />
-                <YAxis domain={[lo - pad, hi + pad]} tickFormatter={(v: number) => (hi > 1e6 ? compactMoney(v) : money(v))} width={hi > 1e6 ? 60 : 72} allowDataOverflow />
+                <YAxis domain={[lo - pad, hi + pad]} tickFormatter={(v: number) => (hi > 1e6 ? compactMoney(v) : money(v))} width={hi > 1e6 ? 60 : 72} allowDataOverflow axisLine={false} tickLine={false} />
                 <ReferenceLine y={port.valueStart} stroke={C.neutral} strokeDasharray="4 4" />
                 <Tooltip
                   isAnimationActive={false}
@@ -292,21 +298,21 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
 
       <Card title="Holdings">
         <ScrollX label="Live prices for each holding">
-          <table className="w-full min-w-[44rem] text-sm">
+          <table className="w-full min-w-[44rem] text-xs">
             <caption className="sr-only">Latest price and change since the previous close for each holding</caption>
             <thead>
-              <tr className="border-b border-line text-left text-xs text-ink-2">
-                <th scope="col" className="py-1.5 pr-3 font-medium">Ticker</th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-medium">Last price</th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-medium">Change</th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-medium">
+              <tr className="text-left text-ink-3 shadow-[inset_0_-1px_0_var(--rule-2)]">
+                <th scope="col" className="py-2 pr-3 font-normal">Ticker</th>
+                <th scope="col" className="py-2 pr-3 text-right font-normal">Last price</th>
+                <th scope="col" className="py-2 pr-3 text-right font-normal">Change</th>
+                <th scope="col" className="py-2 pr-3 text-right font-normal">
                   <span className="inline-flex items-center gap-1">
                     In {base} <Hint label={`Change in ${base}`} text={`The price change combined with the move in the exchange rate into ${base} since its own previous close.`} />
                   </span>
                 </th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-medium">Value</th>
-                <th scope="col" className="py-1.5 pr-3 text-right font-medium">Profit or loss</th>
-                <th scope="col" className="py-1.5 font-medium">Price time</th>
+                <th scope="col" className="py-2 pr-3 text-right font-normal">Value</th>
+                <th scope="col" className="py-2 pr-3 text-right font-normal">Profit or loss</th>
+                <th scope="col" className="py-2 font-normal">Price time</th>
               </tr>
             </thead>
             <tbody>
@@ -314,10 +320,10 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
                 const r = port.rows.find((x) => x.symbol === s);
                 const q = quotes[s];
                 return (
-                  <tr key={s} className="border-b border-line last:border-0">
+                  <tr key={s} className="[&+&]:shadow-[inset_0_1px_0_var(--rule)]">
                     <th scope="row" className="py-2 pr-3 text-left font-normal">
                       <span className="num font-medium text-ink">{s}</span>
-                      {q?.name && q.name !== s && <span className="block max-w-[14rem] truncate text-xs text-ink-2">{q.name}</span>}
+                      {q?.name && q.name !== s && <span className="block max-w-[16rem] truncate text-ink-3">{q.name}</span>}
                     </th>
                     {r && q ? (
                       <>
@@ -325,12 +331,12 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
                         <td className="py-2 pr-3 text-right">
                           <Change value={r.change}>{signedPct(r.change, 2)}</Change>
                         </td>
-                        <td className="py-2 pr-3 text-right">{majorCurrency(r.currency).code === base ? <span className="text-ink-2">same</span> : <Change value={r.changeBase}>{signedPct(r.changeBase, 2)}</Change>}</td>
+                        <td className="py-2 pr-3 text-right">{majorCurrency(r.currency).code === base ? <span className="text-ink-3">same</span> : <Change value={r.changeBase}>{signedPct(r.changeBase, 2)}</Change>}</td>
                         <td className="num py-2 pr-3 text-right">{money(r.value)}</td>
                         <td className="py-2 pr-3 text-right">
                           <Change value={r.pnl}>{signedMoney(r.pnl)}</Change>
                         </td>
-                        <td className="num py-2 text-xs text-ink-2">
+                        <td className="num py-2 text-ink-3">
                           {stamp(r.time)}
                           {r.source === 'finnhub' && ' (Finnhub)'}
                         </td>
@@ -349,26 +355,27 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
       </Card>
 
       <Card title="Market hours" subtitle="Regular sessions only. Pre-market and after-hours trading is not counted as open.">
-        <ul className="divide-y divide-line">
+        <ul>
           {markets.map(([k, m]) => (
-            <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+            <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2 text-xs [&+&]:shadow-[inset_0_1px_0_var(--rule)]">
               <span className="min-w-0">
-                <span className={`mr-2 inline-block rounded px-1.5 py-0.5 text-xs font-medium ${m.status.open ? 'bg-good-soft text-good' : 'bg-surface-2 text-ink-2'}`}>
+                <span className="mr-3 inline-flex w-16 items-center gap-2 font-medium text-ink">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${m.status.open ? 'bg-good' : 'shadow-[inset_0_0_0_1.5px_var(--ink-3)]'}`} />
                   {m.status.open ? 'Open' : 'Closed'}
                 </span>
-                <span className="font-medium text-ink">{m.label}</span>
-                <span className="num ml-2 text-xs text-ink-2">{m.symbols.join(', ')}</span>
+                <span className="text-ink">{m.label}</span>
+                <span className="num ml-3 text-ink-3">{m.symbols.join(', ')}</span>
               </span>
               <span className="text-ink-2">{statusText(m.status)}</span>
             </li>
           ))}
         </ul>
         {markets.some(([k]) => k.startsWith('?')) && (
-          <p className="mt-2 text-xs text-ink-2">
+          <p className="mt-3 text-xs text-ink-3">
             For exchanges without a holiday calendar in Riskope, the open or closed state comes from the session Yahoo reports, which knows the hours but not the next opening.
           </p>
         )}
-        <p className="mt-2 text-xs text-ink-2">
+        <p className="mt-3 text-xs text-ink-3">
           Holiday calendars cover {Object.values(MARKETS).filter((m) => m.holidays).length} exchanges and are worked out from each exchange&rsquo;s rules, so closures announced at
           short notice are not included.
         </p>
