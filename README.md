@@ -137,7 +137,7 @@ automatically. Run `npm run data` to refresh it locally. The refresh is all or n
 end within the last week, contain only positive prices and be at least as long as the file it replaces, otherwise the
 script exits with an error and writes nothing, so a rate-limited run can never ship an empty or truncated dataset.
 The workflow then runs the tests before it commits. Its token is handed only to the final push step, dependencies are
-installed without lifecycle scripts, and the actions are pinned to commit SHAs that Dependabot keeps current.
+installed without lifecycle scripts, and the actions are pinned to exact commit SHAs.
 
 ## Architecture
 
