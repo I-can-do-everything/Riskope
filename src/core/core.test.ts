@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { covMatrix, ledoitWolf, mean, quantile, rng, randn, std } from './stats';
-import { alignSeries, parsePriceCsv, simpleReturns } from './series';
+import { alignSeries, checkPriceSeries, dayToISO, parsePriceCsv, simpleReturns } from './series';
 import { normalize, runBacktest } from './backtest';
 import { computeMetrics, drawdowns, rollingCagr, wealth } from './metrics';
 import { efficientFrontier, inverseVolatility, maxSharpe, minVariance, projectCappedSimplex, riskContributions, riskParity } from './optimize';
@@ -57,6 +57,33 @@ describe('series', () => {
     expect(s.symbol).toBe('XYZ');
     expect(s.c).toEqual([9, 9.9]);
   });
+  it('skips short and footer rows instead of failing', () => {
+    const ok = 'Date,Close\n2020-01-02,100\n2020-01-03,101\n2020-01-06,102\n';
+    expect(parsePriceCsv(ok + '2020-01-07\n', 'X').d).toHaveLength(3);
+    expect(parsePriceCsv(ok + 'Source: broker export\n', 'X').d).toHaveLength(3);
+  });
+  it('reads US and day-first spreadsheet dates', () => {
+    const mdy = parsePriceCsv('Date,Close\n01/02/2003,27.9\n01/03/2003,27.9\n01/06/2003,28.5\n', 'X');
+    expect(mdy.d.map(dayToISO)).toEqual(['2003-01-02', '2003-01-03', '2003-01-06']);
+    const dmy = parsePriceCsv('Date,Close\n02/01/2003,27.9\n03/01/2003,27.9\n31/01/2003,28.5\n', 'X');
+    expect(dmy.d.map(dayToISO)).toEqual(['2003-01-02', '2003-01-03', '2003-01-31']);
+    // ambiguous days: the order that keeps the rows sorted wins
+    const amb = parsePriceCsv('Date,Close\n02/01/2003,1\n03/01/2003,1\n04/01/2003,1\n05/01/2003,1\n06/01/2003,1\n07/01/2003,1\n08/01/2003,1\n09/01/2003,1\n10/01/2003,1\n11/01/2003,1\n12/01/2003,1\n01/02/2003,1\n', 'X');
+    expect(dayToISO(amb.d[amb.d.length - 1])).toBe('2003-02-01');
+  });
+  it('reads European decimal commas in semicolon files', () => {
+    const s = parsePriceCsv('Date;Close\n2003-01-02;27,93\n2003-01-03;1.027,92\n', 'EURO');
+    expect(s.c).toEqual([27.93, 1027.92]);
+    expect(parsePriceCsv('Date,Close\n2003-01-02,"1,027.50"\n2003-01-03,99.5\n', 'X').c).toEqual([1027.5, 99.5]);
+  });
+  it('explains what it expected when nothing can be read', () => {
+    expect(() => parsePriceCsv('Date,Close\nfoo,1\nbar,2\n', 'X')).toThrow(/YYYY-MM-DD/);
+    expect(() => parsePriceCsv('Name,Value\nfoo,1\nbar,2\n', 'X')).toThrow(/Date column/);
+  });
+  it('flags implausible jumps', () => {
+    expect(checkPriceSeries({ symbol: 'X', name: 'X', d: [1, 2, 3], c: [100, 101, 102] })).toBeNull();
+    expect(checkPriceSeries({ symbol: 'X', name: 'X', d: [1, 2, 3], c: [99.5, 995, 1000] })).toMatch(/decimal mark/);
+  });
 });
 
 describe('backtest', () => {
@@ -82,6 +109,25 @@ describe('backtest', () => {
   });
   it('normalizes weights', () => {
     expect(normalize([2, 2])).toEqual([0.5, 0.5]);
+  });
+  it('normalizes huge weights without overflowing', () => {
+    expect(normalize([1e308, 1e308])).toEqual([0.5, 0.5]);
+    expect(normalize([-5, 0])).toEqual([0.5, 0.5]);
+  });
+  it('trading costs lower the time-weighted return, not only the account value', () => {
+    const cagr = (bps: number, monthly = 0) => {
+      const r = runBacktest({ aligned, weights: [0.5, 0.5], rebalance: 'monthly', initial: 1000, costBps: bps, monthlyContribution: monthly });
+      return r.index[r.index.length - 1];
+    };
+    expect(cagr(100)).toBeLessThan(cagr(0));
+    expect(cagr(1000)).toBeLessThan(cagr(100));
+    // with contributions, costs still bite but the cash added never counts as return
+    expect(cagr(100, 500)).toBeLessThan(cagr(0, 500));
+    close(cagr(0, 500), cagr(0), 1e-9);
+  });
+  it('the growth index matches account value when there are no contributions', () => {
+    const r = runBacktest({ aligned, weights: [0.5, 0.5], rebalance: 'monthly', initial: 1000, costBps: 50 });
+    close(r.index[399] * 1000, r.value[399], 1e-6);
   });
 });
 
@@ -212,5 +258,17 @@ describe('monte carlo', () => {
     expect(a.investedNominal).toBe(10000 + 100 * 60);
     const c = monteCarlo({ returns: rets, years: 5, sims: 300, initial: 10000, monthlyContribution: 100, inflation: 0.03, seed: 1 });
     expect(c.invested[last]).toBeLessThan(c.investedNominal);
+  });
+  it('never lets a balance go below zero and reports when withdrawals run it out', () => {
+    const rets = Array.from({ length: 500 }, (_, i) => (i % 2 ? 0.01 : -0.009));
+    const res = monteCarlo({ returns: rets, years: 30, sims: 200, initial: 100_000, monthlyContribution: -5000, seed: 3 });
+    for (const row of Object.values(res.percentiles)) for (const v of row) expect(v).toBeGreaterThanOrEqual(0);
+    expect(Math.min(...res.finals)).toBe(0);
+    expect(res.probDepleted).toBeGreaterThan(0.9);
+    expect(res.medianDepletionMonth).toBeGreaterThan(12);
+    expect(res.medianDepletionMonth).toBeLessThan(60);
+    const safe = monteCarlo({ returns: rets, years: 5, sims: 100, initial: 100_000, monthlyContribution: 100, seed: 3 });
+    expect(safe.probDepleted).toBe(0);
+    expect(safe.medianDepletionMonth).toBeNull();
   });
 });

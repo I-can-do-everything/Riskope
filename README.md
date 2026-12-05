@@ -2,11 +2,11 @@
 
 # Riskope
 
-**A free, private portfolio and ETF risk lab that runs entirely in your browser.**
+**A free, private portfolio and ETF risk lab whose calculations run in your browser.**
 
-Backtest any mix of stocks and ETFs. Find the efficient frontier, allocate with **Hierarchical Risk Parity**, detect
-market regimes with a **Hidden Markov Model**, and stress-test your plan with Monte Carlo. No signup, no server-side
-storage, no paywall.
+Backtest any mix of stocks and ETFs, see how far it fell and which holding drives its risk, compare allocations such as
+**Hierarchical Risk Parity**, look at market regimes found by a **Hidden Markov Model**, and stress-test a plan with
+Monte Carlo. There is no sign-up, nothing is stored on a server and nothing is behind a paywall.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/Riskope)
 [![Deploy to Cloudflare Pages](https://img.shields.io/badge/Deploy-Cloudflare%20Pages-f38020?logo=cloudflare&logoColor=white)](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github)
@@ -27,8 +27,9 @@ Most retail investors hold a handful of ETFs and have no good answer to simple q
 - *What allocation would have done better, and is that advice robust or just overfit?*
 - *Will I hit my goal?*
 
-The tools that answer these are paywalled, need an account, or require Python. Riskope is a static site: your
-portfolio never leaves your browser, and you can host your own copy for free in about two minutes.
+The tools that answer these are paywalled, need an account, or require Python. Riskope is a static site: every
+calculation runs in your browser, and the only thing sent anywhere is a ticker symbol that is not in the bundled list,
+which is looked up through a small server function. You can host your own copy for free in about two minutes.
 
 ## Features
 
@@ -39,13 +40,15 @@ portfolio never leaves your browser, and you can host your own copy for free in 
 | **Charts** | Growth (log or linear), drawdowns, rolling 1/3/5/10-year returns, calendar-year returns, and risk contribution against capital weight. |
 | **Optimizers** | Efficient frontier (long-only, per-asset caps), min variance, max Sharpe, inverse volatility, equal-risk-contribution risk parity, and **Hierarchical Risk Parity**. Apply any of them with one click. |
 | **Robust estimation** | Ledoit-Wolf covariance shrinkage, the default, keeps optimizer weights stable. |
-| **🧠 ML: HRP** | Agglomerative clustering on correlation distance, then quasi-diagonalization and recursive bisection (López de Prado, 2016), with an interactive dendrogram. |
-| **🧠 ML: regime detection** | A Gaussian **Hidden Markov Model** trained in-browser with Baum-Welch EM (k-means++ init, Viterbi decoding) on rolling return and volatility. Shows the current regime, a 1-month Markov forecast, the transition matrix, and how *your* portfolio behaves in each regime. |
+| **HRP** | Agglomerative clustering on correlation distance, then quasi-diagonalization and recursive bisection (López de Prado, 2016), with an interactive dendrogram. |
+| **Regime detection** | A Gaussian **Hidden Markov Model** trained in-browser with Baum-Welch EM (k-means++ init, Viterbi decoding) on rolling return and volatility. Shows the current regime, a 1-month Markov forecast, the transition matrix, and how *your* portfolio behaves in each regime. |
 | **Monte Carlo** | A stationary block bootstrap of real daily returns keeps fat tails and volatility clustering. Inflation-adjusted fan chart, goal probability, and chance of a real loss. |
 | **Correlation** | Diverging heatmap (optionally in cluster order), diversification ratio, effective number of holdings, and effective number of risk bets. |
 | **Data** | A bundled snapshot of 47 popular ETFs, stocks and crypto, with daily adjusted closes back to 2003, works offline. **Any other Yahoo Finance ticker** loads live through a tiny serverless function. You can also upload your own CSV. |
 | **Shareable** | The whole portfolio and its settings live in the URL hash, so you can send a link. |
 | **Export** | Download the daily account value, growth of the portfolio and benchmark, and both drawdowns as CSV for your own spreadsheets. |
+| **Light and dark** | Follows the system setting by default, with a System / Light / Dark switch that is remembered. Charts re-theme with the page. |
+| **Accessible** | Built to WCAG 2.2 AA: keyboard operable with visible focus, a skip link, labelled controls, announced results and errors, a text summary and a data table for every chart, and layouts that reflow down to 320px. |
 
 <table>
 <tr>
@@ -58,15 +61,20 @@ portfolio never leaves your browser, and you can host your own copy for free in 
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (the live-ticker API works in dev too)
+npm run dev        # landing at http://localhost:5173/, app at http://localhost:5173/app/ (the live-ticker API works in dev too)
 npm test           # unit tests for all math and ML
 npm run build      # static output in dist/
 ```
 
 ## Deploy (free)
 
-Riskope is a static Vite app plus one optional serverless function (`/api/history`) for live tickers. Both hosts
-run that function on their free tiers.
+Riskope is a static Vite site with two pages, the landing page at `/` and the app at `/app/`, plus one optional
+serverless function (`/api/history`) for live tickers. Both hosts serve the two pages as plain directory index files,
+so no rewrites are needed, and both run the function on their free tiers. Older shared links that put a portfolio on
+`/` (for example `/#p=VTI:60,BND:40`) are forwarded to `/app/` with the portfolio intact.
+
+Security headers, including a strict Content Security Policy (`script-src 'self'`), are set in `vercel.json` for
+Vercel and in `public/_headers` for Cloudflare Pages. Keep the two in sync when you change either.
 
 ### Vercel
 1. Import the repository at [vercel.com/new](https://vercel.com/new). The framework is auto-detected as Vite.
@@ -81,13 +89,33 @@ Or from the CLI: `npm run build && npx wrangler pages deploy`.
 
 > Without the function (for example on GitHub Pages), everything still works with the 47 bundled assets and CSV uploads.
 
+### How the live-ticker function protects your free quota
+`/api/history` is meant for the app on the same site, so it sends no CORS header and other websites cannot use it as
+a Yahoo Finance proxy. It only does real work for the exact URL `/api/history?symbol=SPY` (upper case, nothing else
+in the query); any other spelling, such as `?symbol=spy` or `?symbol=SPY&x=1`, gets a cached redirect to that URL, so
+the CDN keeps one entry per ticker and cache-busting parameters cannot force new Yahoo requests. Prices are cached for
+12 hours at the edge, unknown tickers are cached as 404s for an hour, and only temporary failures (Yahoo rate limits,
+timeouts after 8 seconds) are left uncached. On Cloudflare Pages, which does not cache Function responses from
+`s-maxage` on its own, the function stores them with the Workers Cache API. The app also limits itself to four live
+lookups at a time and to 50 holdings per portfolio. If you need a hard per-visitor rate limit on top of this, both
+hosts offer one in their dashboards (Vercel Firewall rules, Cloudflare rate-limiting rules); it is configured there
+rather than in this repository.
+
 ### Keeping data fresh
 `.github/workflows/refresh-data.yml` re-downloads the snapshot every Friday and commits it, and your host redeploys
-automatically. Run `npm run data` to refresh it locally.
+automatically. Run `npm run data` to refresh it locally. The refresh is all or nothing: every ticker has to download,
+end within the last week, contain only positive prices and be at least as long as the file it replaces, otherwise the
+script exits with an error and writes nothing, so a rate-limited run can never ship an empty or truncated dataset.
+The workflow then runs the tests before it commits. Its token is handed only to the final push step, dependencies are
+installed without lifecycle scripts, and the actions are pinned to commit SHAs that Dependabot keeps current.
 
 ## Architecture
 
 ```
+index.html           landing page (src/landing/)
+app/index.html       the app (src/App.tsx)
+public/theme.js      sets the light or dark theme before first paint
+public/forward.js    forwards old "/#p=..." links to /app/
 src/core/            Pure TypeScript, framework-free, unit-tested
   stats.ts           mean/cov/quantiles, Ledoit-Wolf, power iteration, seeded RNG
   series.ts          date alignment, returns, CSV parsing
@@ -98,10 +126,13 @@ src/core/            Pure TypeScript, framework-free, unit-tested
   regimes.ts         Gaussian HMM (Baum-Welch, forward-backward, Viterbi)
   montecarlo.ts      stationary block bootstrap
 src/components/      React UI (Recharts)
-server/yahoo.ts      shared fetcher used by both serverless adapters and the dev server
+src/lib/compute*.ts  Web Worker that runs the analysis, regime fit and Monte Carlo off the main thread
+src/index.css        design tokens for both themes (Tailwind v4)
+server/yahoo.ts      shared fetcher and request handler used by both serverless adapters and the dev server
 api/history.ts       Vercel adapter
 functions/api/       Cloudflare Pages adapter
 scripts/fetch-data.ts  snapshot builder
+scripts/snapshot.ts    checks a refreshed snapshot must pass before it is written
 ```
 
 `src/core` has no React dependency. Lift it into your own project if you only need the math.
@@ -111,13 +142,16 @@ scripts/fetch-data.ts  snapshot builder
 - **Expected returns** for the optimizers are historical means over the selected window. Max-Sharpe is the most
   sensitive to them, which is why the app warns that optimizer backtests are in-sample.
 - **Regimes** use smoothed (full-sample) posteriors, so they describe history and are not a trading signal.
-- **Monte Carlo** resamples the portfolio's own historical daily returns in blocks (mean length 21 days).
+- **Trading costs** are charged on the amount traded at each rebalance and on monthly additions, and they are taken
+  out of the time-weighted returns, so CAGR, Sharpe, drawdowns and the Monte Carlo all reflect them.
+- **Monte Carlo** resamples the portfolio's own historical daily returns in blocks (mean length 21 days). A balance
+  never goes below zero: with withdrawals, a path that runs out stays empty, and the app reports how often that
+  happens and when.
 
 ## Contributing
 Issues and PRs are welcome. Good first contributions:
 - More presets or bundled tickers (`scripts/fetch-data.ts`, `src/lib/state.ts`)
 - Factor regression (Fama-French) in a new `src/core/factors.ts`
-- Moving heavy computations to a Web Worker
 
 Please add tests for anything in `src/core`.
 
@@ -127,3 +161,11 @@ data comes from Yahoo Finance and is provided as-is.
 
 ## License
 [MIT](LICENSE)
+
+## Author
+Riskope is built by **Murtaza Qureshi**, software solutions developer: full-stack developer, AI/ML engineer and
+creative designer.
+
+- GitHub: [I-can-do-everything](https://github.com/I-can-do-everything)
+- LinkedIn: [murtaza-qureshi](https://www.linkedin.com/in/murtaza-qureshi/)
+- Website: [murtaza-qureshi.vercel.app](https://murtaza-qureshi.vercel.app/)

@@ -36,6 +36,10 @@ export interface Analysis {
   strategies: StrategyResult[];
   hrpTree: DendroNode;
   hrpOrder: number[];
+  /** Max weight the optimizers actually used (raised to 1/n when the setting was impossible). */
+  maxWeightUsed: number;
+  /** True when the user's max weight could not be met and was raised to 1/n. */
+  maxWeightRaised: boolean;
 }
 
 export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppState): Analysis {
@@ -48,8 +52,11 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
   const from = state.startYear ? isoToDay(`${state.startYear}-01-01`) : -Infinity;
   const to = state.endYear ? isoToDay(`${state.endYear}-12-31`) : Infinity;
   const alignedAll = alignSeries(series, from, to);
+  if (state.startYear && state.endYear && state.startYear > state.endYear) {
+    throw new Error(`The start year (${state.startYear}) is after the end year (${state.endYear}). Pick an end year that comes later.`);
+  }
   if (alignedAll.days.length < 60) {
-    throw new Error('Not enough overlapping history (need at least ~3 months). Widen the date range or remove the youngest asset.');
+    throw new Error('These holdings share less than about three months of price history in the chosen years. Widen the date range, or remove the holding with the shortest history.');
   }
   let limiting = series[0];
   for (const s of series) if (s.d[0] > limiting.d[0]) limiting = s;
@@ -96,21 +103,24 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     return { symbol: s, ret: m.cagr, vol: m.volatility, sharpe: m.sharpe, maxDD: m.maxDrawdown };
   });
 
-  const constraints = { maxWeight: state.maxWeight / 100 };
+  // With n holdings no cap below 1/n can add up to 100%; the optimizers then use 1/n, and the UI says so.
+  const maxWeightUsed = Math.max(state.maxWeight / 100, 1 / n);
+  const maxWeightRaised = state.maxWeight / 100 < 1 / n - 1e-9;
+  const constraints = { maxWeight: maxWeightUsed };
   const frontier = n > 1 ? efficientFrontier(mu, cov, rf, constraints, 40) : [];
   const h = n > 1 ? hrp(cov) : { weights: [1], order: [0], tree: { id: 0, height: 0, members: [0] } as DendroNode };
 
   const defs: { key: string; name: string; description: string; w: () => number[] }[] = [
     { key: 'current', name: 'Your portfolio', description: 'The weights you entered.', w: () => weights },
-    { key: 'equal', name: 'Equal weight', description: '1/N: a strong, naive baseline.', w: () => weights.map(() => 1 / n) },
-    { key: 'invvol', name: 'Inverse volatility', description: 'Weight ∝ 1/σ. Ignores correlations.', w: () => inverseVolatility(cov) },
-    { key: 'minvar', name: 'Minimum variance', description: 'Lowest-risk mix on the efficient frontier.', w: () => (n > 1 ? minVariance(cov, constraints) : [1]) },
-    { key: 'maxsharpe', name: 'Max Sharpe', description: 'Tangency portfolio. Sensitive to return estimates.', w: () => (n > 1 ? maxSharpe(mu, cov, rf, constraints).weights : [1]) },
-    { key: 'riskparity', name: 'Risk parity', description: 'Every asset contributes equal risk.', w: () => (n > 1 ? riskParity(cov) : [1]) },
+    { key: 'equal', name: 'Equal weight', description: 'Every holding gets the same share. Simple, and a hard baseline to beat.', w: () => weights.map(() => 1 / n) },
+    { key: 'invvol', name: 'Inverse volatility', description: 'Steadier assets get more money. Ignores how assets move together.', w: () => inverseVolatility(cov) },
+    { key: 'minvar', name: 'Minimum variance', description: 'The lowest-volatility mix the frontier allows.', w: () => (n > 1 ? minVariance(cov, constraints) : [1]) },
+    { key: 'maxsharpe', name: 'Max Sharpe', description: 'The best return per unit of risk on paper. Very sensitive to return estimates.', w: () => (n > 1 ? maxSharpe(mu, cov, rf, constraints).weights : [1]) },
+    { key: 'riskparity', name: 'Risk parity', description: 'Each holding contributes the same share of risk.', w: () => (n > 1 ? riskParity(cov) : [1]) },
     {
       key: 'hrp',
       name: 'Hierarchical Risk Parity',
-      description: 'ML: clusters assets by correlation, then allocates down the tree. Robust out-of-sample.',
+      description: 'Groups similar assets by correlation, then splits risk down the tree. Tends to hold up on new data.',
       w: () => h.weights,
     },
   ];
@@ -150,7 +160,25 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     strategies,
     hrpTree: h.tree,
     hrpOrder: h.order,
+    maxWeightUsed,
+    maxWeightRaised,
   };
 }
 
-export const rangeLabel = (a: Analysis) => `${dayToISO(a.aligned.days[0])} → ${dayToISO(a.aligned.days[a.aligned.days.length - 1])}`;
+/**
+ * What the UI receives from the worker: the analysis without the per-day matrices
+ * (aligned prices, asset returns, daily portfolio weights) that no view reads.
+ * Dropping them makes the hand-off from the worker several times cheaper.
+ */
+export type AnalysisView = Omit<Analysis, 'assetReturns' | 'aligned' | 'portfolio'> & {
+  aligned: Omit<AlignedPrices, 'prices'>;
+  portfolio: Omit<BacktestResult, 'weights'>;
+};
+
+export function toView(a: Analysis): AnalysisView {
+  const { assetReturns: _r, aligned, portfolio, ...rest } = a;
+  const { weights: _w, ...port } = portfolio;
+  return { ...rest, aligned: { symbols: aligned.symbols, days: aligned.days }, portfolio: port };
+}
+
+export const rangeLabel = (a: AnalysisView) => `${dayToISO(a.aligned.days[0])} → ${dayToISO(a.aligned.days[a.aligned.days.length - 1])}`;

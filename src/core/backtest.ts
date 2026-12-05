@@ -46,8 +46,13 @@ function periodKey(day: number, mode: Rebalance): number {
 }
 
 export function normalize(w: number[]): number[] {
-  const s = w.reduce((a, b) => a + Math.max(0, b), 0);
-  return s > 0 ? w.map((x) => Math.max(0, x) / s) : w.map(() => 1 / w.length);
+  // Scale by the largest weight first so huge inputs (1e308) cannot overflow the sum to Infinity.
+  const pos = w.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  const m = Math.max(0, ...pos);
+  if (!(m > 0)) return w.map(() => 1 / w.length);
+  const scaled = pos.map((x) => x / m);
+  const s = scaled.reduce((a, b) => a + b, 0);
+  return scaled.map((x) => x / s);
 }
 
 export function runBacktest(input: BacktestInput): BacktestResult {
@@ -80,9 +85,6 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     const px = prices[t];
     let v = 0;
     for (let i = 0; i < n; i++) v += shares[i] * px[i];
-    const ret = v / value[t - 1] - 1;
-    returns.push(ret);
-    index[t] = index[t - 1] * (1 + ret);
 
     let flow = 0;
     const monthKey = dayYear(days[t]) * 12 + dayMonth(days[t]);
@@ -95,6 +97,7 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     const doRebalance = rebalance !== 'none' && pk !== lastPeriod;
     lastPeriod = pk;
 
+    let end = v;
     if (doRebalance) {
       const total = v + flow;
       let traded = 0;
@@ -105,15 +108,20 @@ export function runBacktest(input: BacktestInput): BacktestResult {
       shares = newShares.map((s) => s * scale);
       turnover += traded / Math.max(total, 1e-12) / 2;
       rebalances++;
-      v = total - fee;
+      end = total - fee;
     } else if (flow !== 0) {
       // invest the contribution at target weights
       for (let i = 0; i < n; i++) shares[i] += (target[i] * flow * (1 - cost)) / px[i];
-      v += flow * (1 - cost);
+      end = v + flow * (1 - cost);
     }
-    value[t] = v;
+    // Time-weighted return for the day: the end value net of trading costs, with the
+    // day's cash flow taken out, so costs lower returns but contributions do not raise them.
+    const ret = (end - flow) / value[t - 1] - 1;
+    returns.push(ret);
+    index[t] = index[t - 1] * (1 + ret);
+    value[t] = end;
     invested[t] = invested[t - 1] + flow;
-    weightsOut[t] = shares.map((s, i) => (s * px[i]) / v);
+    weightsOut[t] = shares.map((s, i) => (s * px[i]) / end);
   }
   const years = Math.max((days[T - 1] - days[0]) / 365.25, 1e-9);
   return { days, value, returns, index, invested, weights: weightsOut, rebalances, turnover: turnover / years };

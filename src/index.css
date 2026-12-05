@@ -1,50 +1,313 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-bg: #0f0f10;
-  --color-panel: #191919;
-  --color-panel-2: #212121;
-  --color-line: #2c2c2c;
-  --color-ink: #efefef;
-  --color-ink-2: #9c9c9c;
-  --color-ink-3: #6b6b6b;
-  --color-s1: #338ced;
-  --color-s2: #e76624;
-  --color-s3: #00a888;
-  --color-s4: #d28e05;
-  --color-s5: #e24d8b;
-  --color-s6: #0aac23;
-  --color-s7: #9887ef;
-  --color-s8: #eb6263;
-  --color-good: #0aac23;
-  --color-bad: #dc3c3d;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+/*
+ * Riskope design system.
+ *
+ * Semantic colour tokens live as plain CSS custom properties so they can switch
+ * with the theme; Tailwind utilities (bg-surface, text-ink-2, border-line, ...)
+ * read them through the `@theme inline` block below.
+ *
+ * Theme resolution: public/theme.js sets <html data-theme="light|dark"> before
+ * first paint. Without JavaScript the prefers-color-scheme block still applies.
+ *
+ * Contrast (WCAG 2.2), measured against bg / surface / surface-2:
+ *   light ink 16.1 / 17.3 / 15.3, ink-2 8.1 / 8.7 / 7.7, ink-3 5.4 / 5.8 / 5.1,
+ *         accent 5.4 / 5.8 / 5.1, line-strong >= 3.2, field (input and select
+ *         borders) 3.3 on surface and 3.1 on bg, so form controls meet the 3:1 non-text rule
+ *   dark  ink 15.5 / 14.4 / 12.7, ink-2 9.7 / 9.0 / 7.9, ink-3 6.5 / 6.1 / 5.3,
+ *         accent 9.1 / 8.5 / 7.4, line-strong >= 3.2
+ * Chart palette validated with the dataviz validate_palette.js (see src/lib/palette.ts).
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --line: #dde2e9;
+  --line-strong: #7b8698;
+  --field: #848e9f;
+  --ink: #0f1b2d;
+  --ink-2: #3f4c60;
+  --ink-3: #5b6677;
+  --accent: #a64b06;
+  --accent-hover: #8c3f05;
+  --accent-ink: #ffffff;
+  --accent-soft: #fbf1e6;
+  --focus: #a64b06;
+  --good: #17743a;
+  --warn: #9a5b00;
+  --bad: #c0362c;
+  --good-soft: #e8f4ec;
+  --warn-soft: #fbf3e2;
+  --bad-soft: #fbeceb;
+  --grid: #e6e9ee;
+  --axis: #c3c9d3;
+  --shadow-pop: 0 1px 2px rgb(15 27 45 / 0.06), 0 8px 24px rgb(15 27 45 / 0.1);
 }
 
-:root {
+[data-theme='dark'] {
   color-scheme: dark;
+  --bg: #0b1320;
+  --surface: #111b2b;
+  --surface-2: #1a263a;
+  --line: #243149;
+  --line-strong: #64738c;
+  --field: #64738c;
+  --ink: #e6ebf2;
+  --ink-2: #b0bccd;
+  --ink-3: #8c9ab0;
+  --accent: #f5a524;
+  --accent-hover: #f7b54d;
+  --accent-ink: #0b1320;
+  --accent-soft: #2a2416;
+  --focus: #f5a524;
+  --good: #4cc38a;
+  --warn: #f0b44c;
+  --bad: #ff7b72;
+  --good-soft: #13291f;
+  --warn-soft: #2b2312;
+  --bad-soft: #2e1a1c;
+  --grid: #1d2940;
+  --axis: #3a4862;
+  --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
-body {
-  @apply bg-bg text-ink antialiased;
-  font-feature-settings: 'tnum' 1, 'cv11' 1;
+/* No-JS fallback: follow the operating system. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #0b1320;
+    --surface: #111b2b;
+    --surface-2: #1a263a;
+    --line: #243149;
+    --line-strong: #64738c;
+  --field: #64738c;
+    --ink: #e6ebf2;
+    --ink-2: #b0bccd;
+    --ink-3: #8c9ab0;
+    --accent: #f5a524;
+    --accent-hover: #f7b54d;
+    --accent-ink: #0b1320;
+    --accent-soft: #2a2416;
+    --focus: #f5a524;
+    --good: #4cc38a;
+    --warn: #f0b44c;
+    --bad: #ff7b72;
+    --good-soft: #13291f;
+    --warn-soft: #2b2312;
+    --bad-soft: #2e1a1c;
+    --grid: #1d2940;
+    --axis: #3a4862;
+    --shadow-pop: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+  }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-focus: var(--focus);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-good-soft: var(--good-soft);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad-soft: var(--bad-soft);
+}
+
+@theme {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale: 12 / 13 / 14 / 16 / 18 / 22 / 28 / 36 px. Nothing in the UI goes below 12px. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 1rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.875rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.75rem;
+
+  /* Radius scale: controls 4px, cards 6px, larger panels 8px. */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --default-transition-duration: 150ms;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  /* The app has a sticky header (3.5rem) and a sticky tab bar (2.5rem) and can show an
+     undo bar at the bottom. Scroll padding keeps a focused control clear of all three
+     when the browser scrolls it into view (WCAG 2.4.11 Focus Not Obscured). */
+  html.app-page {
+    scroll-padding-top: calc(3.5rem + 2.75rem + 8px);
+    scroll-padding-bottom: 5rem;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* One focus treatment everywhere: a 2px ring offset from the control. */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  input[type='range'] {
+    accent-color: var(--accent);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--accent);
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer components {
+  /* Figures: tabular so columns of numbers line up. */
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1, 'zero' 0;
+  }
+  .label {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+  .skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -4rem;
+    z-index: 100;
+    padding: 0.5rem 0.875rem;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .skip-link:focus {
+    top: 0.75rem;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 55%, var(--surface)) 50%, var(--surface-2) 100%);
+    background-size: 200% 100%;
+    animation: skeleton 1.4s ease-in-out infinite;
+    border-radius: var(--radius-md);
+  }
+  @keyframes skeleton {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  /* Scrolling tab row: the faded edge shows there are more tabs that way. */
+  .tabs-fade-right {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+  .tabs-fade-left {
+    mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+  }
+  .tabs-fade-both {
+    mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+  }
+  dialog.sheet {
+    margin: auto;
+    max-width: min(32rem, calc(100vw - 2rem));
+    width: 100%;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-pop);
+  }
+  dialog.sheet::backdrop {
+    background: rgb(5 10 20 / 0.5);
+  }
+}
+
+/* Recharts chrome follows the theme through CSS (CSS beats presentation attributes). */
 .recharts-cartesian-grid line {
-  stroke: #2c2c2c;
+  stroke: var(--grid);
 }
-.recharts-text {
-  fill: #9c9c9c;
-  font-size: 11px;
+.recharts-text,
+.recharts-cartesian-axis-tick-value {
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+/* Recharts writes fill: #666 as an inline style on tick labels, which is only 3:1 on the
+   dark surface; !important is the one way a stylesheet can beat an inline style. */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--ink-2) !important;
+}
+/* Axis titles are words, not figures. */
+.recharts-text.axis-title {
+  font-family: var(--font-sans);
 }
 .recharts-cartesian-axis-line,
 .recharts-cartesian-axis-tick-line {
-  stroke: #3a3a3a;
+  stroke: var(--axis);
 }
-
-input[type='range'] {
-  accent-color: #338ced;
+.recharts-tooltip-cursor {
+  stroke: var(--line-strong);
+}
+/* Charts are not focusable (the caption and the data table carry their content), so a
+   stray mouse focus never shows a ring around the drawing. */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
 }
 
 ::-webkit-scrollbar {
@@ -52,6 +315,21 @@ input[type='range'] {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2c2c2c;
+  background: var(--line);
   border-radius: 8px;
+  border: 2px solid var(--bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton {
+    animation: none;
+  }
 }

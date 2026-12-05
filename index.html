@@ -2,16 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Riskope: portfolio and ETF risk lab</title>
-    <meta name="description" content="Free, private, in-browser portfolio backtester for stocks and ETFs. Efficient frontier, Hierarchical Risk Parity, ML market-regime detection and Monte Carlo, with no signup." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f7f9" />
+    <script src="/forward.js"></script>
+    <script src="/theme.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Riskope: see how much risk a portfolio really carries</title>
+    <meta name="description" content="Free, open-source portfolio and ETF risk lab that runs in your browser. Backtest any mix of stocks and ETFs, see drawdowns and risk contributions, compare optimizers, detect market regimes and run Monte Carlo projections." />
     <meta property="og:title" content="Riskope: portfolio and ETF risk lab" />
-    <meta property="og:description" content="Backtest, optimize and stress-test any stock/ETF portfolio in your browser. Open source." />
-    <meta name="theme-color" content="#0f0f10" />
+    <meta property="og:description" content="Backtest, optimize and stress-test a stock and ETF portfolio in your browser. No account, open source." />
+    <meta property="og:type" content="website" />
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/landing/main.tsx"></script>
   </body>
 </html>
