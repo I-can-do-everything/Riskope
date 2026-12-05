@@ -28,8 +28,9 @@ Most retail investors hold a handful of ETFs and have no good answer to simple q
 - *Will I hit my goal?*
 
 The tools that answer these are paywalled, need an account, or require Python. Riskope is a static site: every
-calculation runs in your browser, and the only thing sent anywhere is a ticker symbol that is not in the bundled list,
-which is looked up through a small server function. You can host your own copy for free in about two minutes.
+calculation runs in your browser, and the only things sent anywhere are ticker symbols: one that is not in the bundled
+list, or the holdings you watch in the Live tab, looked up through small server functions. Weights and amounts stay in
+the browser. You can host your own copy for free in about two minutes.
 
 ## Features
 
@@ -49,6 +50,7 @@ which is looked up through a small server function. You can host your own copy f
 | **Ticker search** | Suggestions by ticker or name from a bundled directory of about 9,000 symbols: US stocks and funds, the members of the main European and Japanese indexes in their home currency, 53 market indexes and large cryptocurrencies. |
 | **Broker import** | Turn a positions file from Fidelity, Schwab, Vanguard or Interactive Brokers, a Robinhood activity report, or any CSV with a ticker column into weights, with a preview that lists what was left out and why. The file never leaves the browser. |
 | **Currencies** | Pick a base currency and every price is converted with daily exchange rates, so a mix of US, European and Japanese holdings is measured the way an investor in that currency experiences it. |
+| **Live view** | Today's price and change for every holding, the portfolio's value and profit or loss through the day with a small intraday chart, and whether each exchange is open, with its holidays and early closes. It polls about once a minute only while a market is open and the tab is visible, says how many minutes the prices are behind, and has a pause button. Optional real-time US quotes from Finnhub when the host has a free key. |
 | **Data coverage** | Late starters, tickers that stopped trading, gaps and skipped holidays are named with what they cost instead of being trimmed silently. See [docs/DATA.md](docs/DATA.md). |
 | **Shareable** | The whole portfolio and its settings live in the URL hash, so you can send a link. |
 | **Export** | Download the daily account value, growth of the portfolio and benchmark, and both drawdowns as CSV for your own spreadsheets. |
@@ -73,8 +75,8 @@ npm run build      # static output in dist/
 
 ## Deploy (free)
 
-Riskope is a static Vite site with two pages, the landing page at `/` and the app at `/app/`, plus one optional
-serverless function (`/api/history`) for live tickers. Both hosts serve the two pages as plain directory index files,
+Riskope is a static Vite site with two pages, the landing page at `/` and the app at `/app/`, plus two optional
+serverless functions: `/api/history` for daily prices of tickers outside the snapshot and `/api/intraday` for the Live view. Both hosts serve the two pages as plain directory index files,
 so no rewrites are needed, and both run the function on their free tiers. Older shared links that put a portfolio on
 `/` (for example `/#p=VTI:60,BND:40`) are forwarded to `/app/` with the portfolio intact.
 
@@ -83,12 +85,14 @@ Vercel and in `public/_headers` for Cloudflare Pages. Keep the two in sync when 
 
 ### Vercel
 1. Import the repository at [vercel.com/new](https://vercel.com/new). The framework is auto-detected as Vite.
-2. Deploy. `api/history.ts` becomes a Vercel Function automatically.
+2. Deploy. `api/history.ts` and `api/intraday.ts` become Vercel Functions automatically.
+3. Optional: add `FINNHUB_API_KEY` under Project Settings, Environment Variables, for real-time US quotes in the Live view.
 
 ### Cloudflare Pages
 1. In **Workers & Pages → Create → Pages → Connect to Git**, pick the repository.
 2. Build command `npm run build`, output directory `dist`.
-3. Deploy. `functions/api/history.ts` becomes a Pages Function automatically.
+3. Deploy. `functions/api/history.ts` and `functions/api/intraday.ts` become Pages Functions automatically.
+4. Optional: add `FINNHUB_API_KEY` as an encrypted variable under Settings, Variables and Secrets, for real-time US quotes.
 
 Or from the CLI: `npm run build && npx wrangler pages deploy`.
 
@@ -105,6 +109,25 @@ timeouts after 8 seconds) are left uncached. On Cloudflare Pages, which does not
 lookups at a time and to 50 holdings per portfolio. If you need a hard per-visitor rate limit on top of this, both
 hosts offer one in their dashboards (Vercel Firewall rules, Cloudflare rate-limiting rules); it is configured there
 rather than in this repository.
+
+### The Live view and its function
+`/api/intraday?symbol=SPY&interval=5m` returns the latest session's five-minute bars, the last price and the previous
+close from Yahoo's chart endpoint. It follows the same rules as `/api/history`: same-origin only, one canonical URL per
+ticker with cached redirects for every other spelling, and edge caching through the Workers Cache API on Cloudflare.
+While the ticker's session is under way the answer is cached for 60 seconds at the edge (15 in the browser), and for
+five minutes once it has closed, so a thousand people watching SPY still cost Yahoo about one request a minute per data
+centre. The app asks again about once a minute, only for tickers whose market is open, only while the Live tab is shown
+and the browser tab is visible, and never while updates are paused. When every market in the portfolio is closed it
+makes no requests until the earliest opening, and failed rounds back off from 2 to 15 minutes.
+
+Yahoo's prices are delayed for many exchanges, often by 15 to 20 minutes outside the US. The app does not guess: it
+shows how many minutes behind the clock the newest prices are, measured from their own time stamps.
+
+**Optional real-time quotes.** Set `FINNHUB_API_KEY` on the host (never in the repository) and US stocks and ETFs get
+their last price from Finnhub's quote endpoint, which the free plan offers in real time with 60 calls a minute. The key
+stays on the server and is sent in a header, not the URL. Without the key, or when Finnhub fails or rate-limits, the
+function uses Yahoo alone and nothing else changes. Finnhub's WebSocket was not used because it would put the key in
+the browser. Sign up at [finnhub.io/register](https://finnhub.io/register).
 
 ### Keeping data fresh
 `.github/workflows/refresh-data.yml` re-downloads the snapshot every Friday and commits it, and your host redeploys
@@ -136,11 +159,15 @@ src/core/            Pure TypeScript, framework-free, unit-tested
   regimes.ts         Gaussian HMM (Baum-Welch, forward-backward, Viterbi)
   montecarlo.ts      stationary block bootstrap and the calibrated return adjustment
   covariance.ts      EWMA covariance and constant-correlation shrinkage
+  markets.ts         exchange calendars: hours, holidays and early closes from each exchange's rules
+  live.ts            today's portfolio value from intraday quotes, price age and the polling schedule
 src/components/      React UI (Recharts)
 src/lib/compute*.ts  Web Worker that runs the analysis, regime fit and Monte Carlo off the main thread
 src/index.css        design tokens for both themes (Tailwind v4)
 server/yahoo.ts      shared fetcher and request handler used by both serverless adapters and the dev server
-api/history.ts       Vercel adapter
+server/intraday.ts   intraday bars and quotes for the Live view, with the optional Finnhub path
+server/edgeCache.ts  Workers Cache API wrapper for the Cloudflare adapters
+api/                 Vercel adapters
 functions/api/       Cloudflare Pages adapter
 scripts/fetch-data.ts  snapshot builder (prices and the bundled exchange rates)
 scripts/symbols/       ticker directory builder (npm run symbols), sources in docs/DATA.md

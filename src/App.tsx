@@ -7,6 +7,7 @@ import { Regimes } from './components/Regimes';
 import { MonteCarlo } from './components/MonteCarlo';
 import { Correlation } from './components/Correlation';
 import { Evidence, OPEN_EVIDENCE_EVENT } from './components/Reliability';
+import { Live } from './components/Live';
 import { Button, CardSkeleton, Logo, Notice, Skeleton, Tabs } from './components/ui';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/About';
@@ -22,6 +23,7 @@ import { AUTHOR, REPO_URL } from './lib/site';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
+  { key: 'live', label: 'Live' },
   { key: 'optimize', label: 'Optimize' },
   { key: 'regimes', label: 'Regimes' },
   { key: 'montecarlo', label: 'Monte Carlo' },
@@ -224,6 +226,8 @@ export default function App() {
   const holdingCount = prep.input?.state.holdings.length ?? state.holdings.length;
 
   const setTab = useCallback((tab: Tab) => setState((s) => ({ ...s, tab })), []);
+  /** Views that do not need the backtest, so its errors and warnings stay out of them. */
+  const standalone = state.tab === 'reliability' || state.tab === 'live';
 
   // "See the evaluation" links in the method notes open the Reliability tab.
   useEffect(() => {
@@ -400,14 +404,14 @@ export default function App() {
                 </Notice>
               </div>
             )}
-            {error && state.tab !== 'reliability' && (
+            {error && !standalone && (
               <div role="alert" className="mb-4">
                 <Notice tone="error" title="No results yet">
                   {error}
                 </Notice>
               </div>
             )}
-            {state.tab !== 'reliability' && a && !error && (
+            {!standalone && a && !error && (
               <DataWarnings
                 coverage={a.coverage}
                 held={state.holdings.map((h) => h.symbol)}
@@ -415,8 +419,9 @@ export default function App() {
               />
             )}
             {state.tab === 'reliability' && <Evidence />}
-            {state.tab !== 'reliability' && !a && !error && <ResultsSkeleton />}
-            {state.tab !== 'reliability' && a && !error && (
+            {state.tab === 'live' && <Live holdings={state.holdings} uploads={state.uploads} base={state.base} amount={state.initial} onAnnounce={setAnnounce} />}
+            {!standalone && !a && !error && <ResultsSkeleton />}
+            {!standalone && a && !error && (
               <div className={`transition-opacity duration-150 ${busy ? 'opacity-60' : ''}`}>
                 {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} />}
                 {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}

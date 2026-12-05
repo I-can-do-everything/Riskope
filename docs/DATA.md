@@ -87,11 +87,44 @@ prices. Instead of trimming silently, the app reports what that costs:
 The Data coverage card at the bottom of the Overview lists each holding's source (bundled snapshot, live lookup or
 your file), currency, first and last price, days without a price and gaps.
 
+## Live prices
+
+The Live tab reads today's prices through `/api/intraday`, which wraps Yahoo's chart endpoint with
+`range=1d&interval=5m`. Each answer holds the latest session's five-minute bars, the last price with its time stamp and
+the previous close. The portfolio value assumes the starting amount from the sidebar was invested with the current
+weights at each holding's previous close. A holding in another currency also moves with the exchange rate into the base
+currency since that rate's own previous close (for example `EURUSD=X`). Holdings from uploaded files have no live price
+and are left out, with the others scaled up.
+
+Markets in one portfolio do not share a day: Tokyo's session ends before New York's begins. The chart therefore shows
+the last 24 hours of data, and each holding stays at its previous close until its own session starts.
+
+How old the prices are is measured, not assumed: it is the median age of the newest price over the markets that are
+open. Yahoo delays many exchanges, typically by 15 to 20 minutes outside the US, and the edge cache adds up to a minute.
+
+Open and closed come from rule-based calendars in `src/core/markets.ts` for New York (NYSE and Nasdaq), Frankfurt
+(Xetra), London, Euronext, Milan, Zurich, Madrid, Stockholm, Helsinki and Tokyo, plus crypto (always open) and
+currencies (Sunday 17:00 to Friday 17:00 New York time). They include public holidays, the NYSE's one-off closures that
+are already known, and scheduled early closes for New York, London, Euronext and Madrid. Early closes in Stockholm and
+Helsinki and closures announced at short notice are not included. For any other exchange the open state comes from the
+session Yahoo reports, which has the hours but not the holidays. Pre-market and after-hours trading counts as closed.
+
+`npm run check:calendars` compares the calendars with the days on which Yahoo has a daily bar for one index or share per
+exchange, from January 2023 to the end of November 2026 (10,220 exchange weekdays). Before any correction the rules
+disagreed on one day: the extra London bank holiday for the coronation on 8 May 2023, which no rule can predict. It was
+then added as a known one-off, so the 100% agreement after that change is not an independent test. Indexes are poor
+witnesses on Yahoo for Zurich, Stockholm and Helsinki (their series have holes on normal trading days), so the check uses
+a share listed there instead. The check cannot see early closes, and it says nothing about years after 2026 beyond the
+rules being the same.
+
 ## DATA_SOURCES
 
 | Dataset | Used for | Source | Licence |
 | :--- | :--- | :--- | :--- |
 | Daily prices and exchange rates | Bundled snapshot, live lookups, exchange rates | Yahoo Finance chart API, `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>` | Yahoo terms of service; personal, non-commercial use. Not redistributed beyond the bundled snapshot of daily closes |
+| Intraday prices | Live view: five-minute bars, last price, previous close, regular session | Yahoo Finance chart API, `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>?range=1d&interval=5m` | Yahoo terms of service; personal, non-commercial use. Nothing is stored or committed |
+| Real-time US quotes (optional) | Live view last price for US stocks and ETFs, only when the host sets `FINNHUB_API_KEY` | Finnhub quote API, `https://finnhub.io/api/v1/quote?symbol=<SYMBOL>` | Finnhub terms of service; free plan for personal use. Nothing is stored or committed |
+| Exchange calendars | Open and closed status, holidays, early closes | Rules written from each exchange's published trading calendar (NYSE, Deutsche Börse Xetra, London Stock Exchange, Euronext, Borsa Italiana, SIX, BME, Nasdaq Nordic, Japan Exchange Group) and Japan's national holiday law | This repository, MIT |
 | NASDAQ-listed securities | US stocks and funds in the search directory | `https://cdn.jsdelivr.net/gh/datasets/nasdaq-listings@main/data/nasdaq-listed-symbols.csv` (from the NASDAQ Trader symbol directory) | ODC-PDDL-1.0 |
 | NYSE and other listed securities | US stocks and funds in the search directory | `https://cdn.jsdelivr.net/gh/datasets/nyse-other-listings@main/data/other-listed.csv` (from the NASDAQ Trader symbol directory) | ODC-PDDL-1.0 |
 | S&P 500 constituents | S&P 500 tag and ranking | `https://cdn.jsdelivr.net/gh/datasets/s-and-p-500-companies@main/data/constituents.csv` (from Wikipedia) | CC BY-SA 4.0 |

@@ -7,8 +7,8 @@ export interface Holding {
   weight: number;
 }
 
-export type Tab = 'overview' | 'optimize' | 'regimes' | 'montecarlo' | 'correlation' | 'reliability';
-export const TAB_KEYS: Tab[] = ['overview', 'optimize', 'regimes', 'montecarlo', 'correlation', 'reliability'];
+export type Tab = 'overview' | 'live' | 'optimize' | 'regimes' | 'montecarlo' | 'correlation' | 'reliability';
+export const TAB_KEYS: Tab[] = ['overview', 'live', 'optimize', 'regimes', 'montecarlo', 'correlation', 'reliability'];
 
 export interface McSettings {
   years: number;

@@ -62,7 +62,7 @@ export function Landing() {
               <p className="mt-4 max-w-xl text-md text-ink-2">
                 Riskope backtests any mix of stocks, ETFs and crypto on daily prices going back to 2003. It shows how the mix grew, how far it fell and how long it took to
                 recover, which holding is really driving the risk, how other allocations would have done and what range of outcomes is plausible from here. There is no
-                account to create, the calculations run in your browser, and only a ticker outside the bundled list is ever sent anywhere, to be looked up.
+                account to create, the calculations run in your browser, and only ticker symbols are ever sent anywhere, to look up prices.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a href={APP_PATH} className="inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-base font-medium text-accent-ink hover:bg-accent-hover">
@@ -135,6 +135,7 @@ export function Landing() {
                 <dl className="divide-y divide-line">
                   {[
                     ['Overview', 'How did this mix grow, how deep were its falls, and how does it compare with the benchmark year by year?'],
+                    ['Live', 'What is the portfolio worth today, which holdings are moving it, and which of their markets are open right now?'],
                     ['Optimize', 'Would minimum variance, risk parity, HRP or max Sharpe have done better, and what weights would they choose?'],
                     ['Regimes', 'Which calm or turbulent spell is the market in, and how did your mix behave in each kind of market?'],
                     ['Monte Carlo', 'Given its past daily returns, what range of values could the portfolio reach, and how likely is your goal?'],
