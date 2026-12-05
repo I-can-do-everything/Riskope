@@ -6,6 +6,8 @@ import { dayToISO } from '../core/series';
 import { downsample, num, pct } from '../lib/format';
 import { usePalette, type ChartPalette } from '../lib/palette';
 import { Button, Card, ChartFigure, Legend, Notice, TooltipBox, ScrollX, edgeTick } from './ui';
+import { ReliabilityNote } from './Reliability';
+import { NOTES } from '../lib/reliability';
 
 const yearEdgeTick = edgeTick((d) => dayToISO(d).slice(0, 4));
 /** Above this many holdings, asset labels on the frontier are limited to the largest ones. */
@@ -103,8 +105,8 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
         </Notice>
       )}
       <Notice tone="warn" title="These backtests are in-sample">
-        Each optimizer is fitted on the same period it is then tested on, so its past results look better than you should expect going forward. Methods that do not rely
-        on return estimates (minimum variance, risk parity and HRP) usually hold up best on new data, and max Sharpe is the most fragile.
+        Each optimizer is fitted on the same period it is then tested on, so its past results look better than you should expect going forward. The note under each
+        strategy below says how it did when the same method was rebalanced on past data only.
       </Notice>
 
       <div className="grid gap-4 xl:grid-cols-5">
@@ -256,6 +258,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
                         <span className={wide ? 'w-[11rem]' : 'min-w-[12rem]'}>
                           <span className="block font-medium text-ink">{s.name}</span>
                           <span className="block text-xs text-ink-2">{s.description}</span>
+                          {NOTES.strategy(s.key) && <span className="mt-0.5 block text-xs text-ink-3">{NOTES.strategy(s.key)}</span>}
                         </span>
                       </label>
                     </th>
@@ -269,6 +272,8 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
           </table>
         </ScrollX>
       </Card>
+
+      <ReliabilityNote>{NOTES.optimizeBanner}</ReliabilityNote>
 
       <Card title={`Your portfolio against ${sel.name}`} subtitle="Growth of $1 with the same rebalancing and costs. The vertical scale is logarithmic.">
         <div className="mb-2">

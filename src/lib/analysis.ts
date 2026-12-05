@@ -4,6 +4,7 @@ import { computeMetrics, type Metrics } from '../core/metrics';
 import { corrFromCov, covMatrix, ledoitWolf, type Mat } from '../core/stats';
 import { efficientFrontier, inverseVolatility, maxSharpe, minVariance, portfolioReturn, portfolioVol, riskContributions, riskParity, type FrontierPoint } from '../core/optimize';
 import { hrp, type DendroNode } from '../core/hrp';
+import { recentCovariance } from '../core/covariance';
 import type { AppState } from './state';
 
 export interface StrategyResult {
@@ -92,6 +93,8 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     const lw = ledoitWolf(assetReturns);
     cov = lw.cov.map((r) => r.map((v) => v * 252));
     shrinkage = lw.shrinkage;
+  } else if (state.covMethod === 'ewma' && n > 1) {
+    cov = recentCovariance(assetReturns).map((r) => r.map((v) => v * 252));
   } else {
     cov = covMatrix(assetReturns).map((r) => r.map((v) => v * 252));
   }
@@ -120,7 +123,7 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     {
       key: 'hrp',
       name: 'Hierarchical Risk Parity',
-      description: 'Groups similar assets by correlation, then splits risk down the tree. Tends to hold up on new data.',
+      description: 'Groups similar assets by correlation, then splits risk down the tree. Its results on new data stayed close to its backtests.',
       w: () => h.weights,
     },
   ];

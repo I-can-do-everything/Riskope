@@ -12,13 +12,22 @@ describe('shared-link state', () => {
       endYear: 2020,
       costBps: 10,
       tab: 'montecarlo' as const,
-      mc: { years: 35, sims: 5000, inflation: 3, goal: 1_000_000, start: 50_000, monthly: -2000 },
+      covMethod: 'ewma' as const,
+      mc: { years: 35, sims: 5000, inflation: 3, goal: 1_000_000, start: 50_000, monthly: -2000, model: 'history' as const },
       regimes: { k: 2 as const, window: 63 as const, source: 'portfolio' as const },
       uploads: ['BND'],
     };
     const { state, notes } = decode('#' + encodeState(s));
     expect(state).toEqual(s);
     expect(notes).toEqual([]);
+  });
+
+  it('opens the Reliability tab from a link and defaults to the calibrated simulation', () => {
+    const { state } = decode('#tab=reliability');
+    expect(state.tab).toBe('reliability');
+    expect(state.mc.model).toBe('calibrated');
+    expect(decode('#mcm=bogus&cov=bogus').state.mc.model).toBe('calibrated');
+    expect(decode('#cov=bogus').state.covMethod).toBe('ledoit-wolf');
   });
 
   it('merges duplicate tickers and caps the number of holdings', () => {

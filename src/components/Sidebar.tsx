@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, ChevronRight, Link2, Loader2, Plus, RotateCw, Trash2, Upload, X } from 'lucide-react';
 import { DEFAULT_STATE, encodeState, LIMITS, matchPreset, MAX_HOLDINGS, PRESETS, TICKER_RE, type AppState, type Holding } from '../lib/state';
 import type { AssetInfo } from '../lib/data';
+import { NOTES } from '../lib/reliability';
 import { Button, Field, NumInput, inputCls } from './ui';
 
 export interface HoldingStatus {
@@ -400,12 +401,13 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-3">
             <Field
               label="Risk estimate"
-              hint="How the optimizers estimate how assets move together. Shrunk (Ledoit-Wolf) pulls extreme correlations toward the average, which keeps the suggested weights far steadier than the raw sample estimate."
+              hint={`How the optimizers estimate how assets move together. Shrunk (Ledoit-Wolf) uses the whole period and pulls extreme values toward the average. Recent (EWMA) weights the last few months most, so it describes today's risk rather than the period's. ${NOTES.covariance}`}
             >
               {(id) => (
                 <select id={id} className={inputCls} value={state.covMethod} onChange={(e) => update({ covMethod: e.target.value as AppState['covMethod'] })}>
                   <option value="ledoit-wolf">Shrunk (steadier)</option>
                   <option value="sample">Raw sample</option>
+                  <option value="ewma">Recent (EWMA)</option>
                 </select>
               )}
             </Field>

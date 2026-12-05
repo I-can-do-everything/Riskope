@@ -8,6 +8,8 @@ import { downsample, num, pct } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import type { RegimeSettings } from '../lib/state';
+import { ReliabilityNote } from './Reliability';
+import { NOTES } from '../lib/reliability';
 import { Card, CardSkeleton, ChartFigure, Field, Legend, Notice, Skeleton, TooltipBox, inputCls, ScrollX, edgeTick } from './ui';
 
 const yearEdgeTick = edgeTick((d) => dayToISO(d).slice(0, 4));
@@ -110,6 +112,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
           )}
         </p>
       </details>
+      <ReliabilityNote>{NOTES.regimes}</ReliabilityNote>
     </div>
   );
 

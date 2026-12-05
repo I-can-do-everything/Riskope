@@ -8,6 +8,7 @@ import { downsample, pct, signedPct } from '../lib/format';
 import { usePalette } from '../lib/palette';
 import { AUTHOR, APP_PATH, REPO_URL } from '../lib/site';
 import { Legend, Logo, Skeleton } from '../components/ui';
+import { EVAL, universeSize } from '../lib/reliability';
 
 // The chart library is the largest part of the bundle; the landing page only loads it once the preview is on screen.
 const PreviewChart = lazy(() => import('./PreviewChart'));
@@ -34,6 +35,9 @@ export function Landing() {
             </a>
             <a href="#method" className="rounded-md px-2 py-1 text-sm text-ink-2 hover:text-ink">
               Method and limits
+            </a>
+            <a href="#evidence" className="rounded-md px-2 py-1 text-sm text-ink-2 hover:text-ink">
+              Reliability
             </a>
             <a href={REPO_URL} target="_blank" rel="noreferrer" className="rounded-md px-2 py-1 text-sm text-ink-2 hover:text-ink">
               Source
@@ -161,8 +165,9 @@ export function Landing() {
                   time-weighted and annualized over 252 trading days.
                 </p>
                 <p>
-                  Covariance is estimated with Ledoit-Wolf shrinkage by default. Hierarchical Risk Parity follows López de Prado (2016), the regime model is a Gaussian
-                  Hidden Markov Model fitted with Baum-Welch, and Monte Carlo resamples blocks of real daily returns with a mean length of 21 days.
+                  Covariance is estimated with Ledoit-Wolf shrinkage by default, with a recent-weighted estimate as an option. Hierarchical Risk Parity follows López de
+                  Prado (2016), the regime model is a Gaussian Hidden Markov Model fitted with Baum-Welch, and Monte Carlo resamples blocks of real daily returns with a
+                  mean length of 21 days, centred by default on a return set by each portfolio's volatility rather than its own lucky or unlucky past.
                 </p>
               </div>
               <div className="space-y-4">
@@ -179,6 +184,8 @@ export function Landing() {
             </div>
           </div>
         </section>
+
+        <Evidence />
 
         <section aria-labelledby="start-h">
           <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between">
@@ -319,5 +326,68 @@ function Preview() {
         This is the app's own engine running on the bundled price snapshot in your browser, not a picture.
       </figcaption>
     </figure>
+  );
+}
+
+/** What the walk-forward evaluation found, with the numbers from the committed results. */
+function Evidence() {
+  const mc = EVAL.montecarlo.test;
+  const cov = EVAL.covariance.test;
+  const al = EVAL.allocation.results.lw.all;
+  const rg = EVAL.regimes.configs.k3w21.test;
+  const rows: [string, string, string][] = [
+    [
+      'Monte Carlo',
+      pct(mc.calibrated.cover90, 0),
+      `of one-year outcomes landed inside the 90% band, across ${mc.calibrated.n.toLocaleString()} forecasts made from 2014 on with only the data available at the time. Resampling the past as it was gave ${pct(mc.app.cover90, 0)}, and only ${pct(EVAL.montecarlo.validation.app.cover90, 0)} in the years around 2008.`,
+    ],
+    [
+      'Risk estimates',
+      pct((cov.lw.assetQlike - cov.ewmacc.assetQlike) / cov.lw.assetQlike, 0),
+      'less error in next-month volatility forecasts when recent days count more, so the app now offers a Recent estimate. For choosing weights the shrunk full-history estimate stayed better, and it remains the default.',
+    ],
+    [
+      'Optimizers',
+      `${al.maxsharpe.inSampleSharpe?.toFixed(2)} to ${al.maxsharpe.sharpe.toFixed(2)}`,
+      `is how far max Sharpe's ratio fell from backtest to unseen data across ${al.maxsharpe.universes} portfolios. No method beat plain equal weight on Sharpe in most of them, though minimum variance and HRP did cut volatility and drawdowns as designed.`,
+    ],
+    [
+      'Regimes',
+      `${rg.spearman.regimeLabel.toFixed(2)} vs ${rg.spearman.trailing21d.toFixed(2)}`,
+      "is the rank correlation with next month's volatility for the regime label and for last month's volatility. The regimes describe the market's mood well, but they are not a better forecast.",
+    ],
+  ];
+  return (
+    <section id="evidence" aria-labelledby="evidence-h" className="scroll-mt-4 border-b border-line">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-14">
+        <h2 id="evidence-h" className="text-xl font-semibold tracking-tight">
+          How reliable it is
+        </h2>
+        <p className="mt-2 max-w-3xl text-md text-ink-2">
+          Every method was replayed on {universeSize} stocks, funds, bonds, commodities and coins from {EVAL.universe.period[0].slice(0, 4)} on, rebuilding each forecast from
+          the data that existed on its date. Settings were chosen on the years up to 2013 and judged on the years since, which they never saw.
+        </p>
+        <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2">
+          {rows.map(([k, v, d]) => (
+            <div key={k} className="bg-surface px-5 py-4">
+              <dt className="text-sm font-medium text-ink-2">{k}</dt>
+              <dd className="mt-1">
+                <span className="num text-xl font-semibold text-ink">{v}</span> <span className="text-base text-ink-2">{d}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 text-md text-ink-2">
+          <a className={link} href={`${APP_PATH}#tab=reliability`}>
+            See every table in the app
+          </a>{' '}
+          or read the method in{' '}
+          <a className={link} href={`${REPO_URL}/blob/main/EVALUATION.md`}>
+            EVALUATION.md
+          </a>
+          .
+        </p>
+      </div>
+    </section>
   );
 }

@@ -6,6 +6,7 @@ import { Optimize } from './components/Optimize';
 import { Regimes } from './components/Regimes';
 import { MonteCarlo } from './components/MonteCarlo';
 import { Correlation } from './components/Correlation';
+import { Evidence, OPEN_EVIDENCE_EVENT } from './components/Reliability';
 import { Button, CardSkeleton, Logo, Notice, Skeleton, Tabs } from './components/ui';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/About';
@@ -22,6 +23,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'regimes', label: 'Regimes' },
   { key: 'montecarlo', label: 'Monte Carlo' },
   { key: 'correlation', label: 'Correlation' },
+  { key: 'reliability', label: 'Reliability' },
 ];
 
 /** Uploads bigger than this are refused before reading: daily prices for a century are under 5 MB. */
@@ -170,6 +172,19 @@ export default function App() {
   const holdingCount = prep.input?.state.holdings.length ?? state.holdings.length;
 
   const setTab = useCallback((tab: Tab) => setState((s) => ({ ...s, tab })), []);
+
+  // "See the evaluation" links in the method notes open the Reliability tab.
+  useEffect(() => {
+    const open = () => {
+      setState((s) => ({ ...s, tab: 'reliability' }));
+      requestAnimationFrame(() => {
+        document.getElementById('results')?.scrollIntoView({ block: 'start' });
+        document.getElementById('main-tab-reliability')?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener(OPEN_EVIDENCE_EVENT, open);
+    return () => window.removeEventListener(OPEN_EVIDENCE_EVENT, open);
+  }, []);
   const setMc = useCallback((mc: McSettings) => setState((s) => ({ ...s, mc })), []);
   const setRegimes = useCallback((regimes: RegimeSettings) => setState((s) => ({ ...s, regimes })), []);
 
@@ -332,15 +347,16 @@ export default function App() {
                 </Notice>
               </div>
             )}
-            {error && (
+            {error && state.tab !== 'reliability' && (
               <div role="alert" className="mb-4">
                 <Notice tone="error" title="No results yet">
                   {error}
                 </Notice>
               </div>
             )}
-            {!a && !error && <ResultsSkeleton />}
-            {a && !error && (
+            {state.tab === 'reliability' && <Evidence />}
+            {state.tab !== 'reliability' && !a && !error && <ResultsSkeleton />}
+            {state.tab !== 'reliability' && a && !error && (
               <div className={`transition-opacity duration-150 ${busy ? 'opacity-60' : ''}`}>
                 {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} />}
                 {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}

@@ -5,7 +5,10 @@ import { compactMoney, money, pct } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import { LIMITS, SIM_COUNTS, type McSettings } from '../lib/state';
-import { Card, CardSkeleton, ChartFigure, Field, Kpi, Legend, Notice, NumInput, Skeleton, TooltipBox, inputCls } from './ui';
+import { Card, CardSkeleton, ChartFigure, Field, Kpi, Legend, Notice, NumInput, Segmented, Skeleton, TooltipBox, inputCls } from './ui';
+import { ReliabilityNote } from './Reliability';
+import { CALIBRATED_ADJUSTMENT } from '../core/montecarlo';
+import { NOTES } from '../lib/reliability';
 
 const yearsText = (y: number) => `${y} ${y === 1 ? 'year' : 'years'}`;
 
@@ -28,7 +31,7 @@ export const MonteCarlo = memo(function MonteCarlo({
 }) {
   const C = usePalette();
   const S = C.series[0];
-  const { years, sims, inflation, goal: target } = settings;
+  const { years, sims, inflation, goal: target, model } = settings;
   const start = settings.start ?? sidebarInitial;
   const contrib = settings.monthly ?? sidebarMonthly;
   const set = (patch: Partial<McSettings>) => onChange({ ...settings, ...patch });
@@ -43,8 +46,9 @@ export const MonteCarlo = memo(function MonteCarlo({
       inflation: inflation / 100,
       target,
       seed: 42,
+      adjust: model === 'calibrated' ? CALIBRATED_ADJUSTMENT : undefined,
     }),
-    [a, years, sims, start, contrib, inflation, target],
+    [a, years, sims, start, contrib, inflation, target, model],
   );
   const job = useComputed('montecarlo', input, 250);
   const res = job.data;
@@ -97,6 +101,17 @@ export const MonteCarlo = memo(function MonteCarlo({
       <Card
         title="Simulation inputs"
         subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's dollars."
+        right={
+          <Segmented<McSettings['model']>
+            label="Simulation model"
+            value={model}
+            onChange={(v) => set({ model: v })}
+            options={[
+              { value: 'calibrated', label: 'Calibrated', title: 'Tempers the past average return and starts from today’s volatility' },
+              { value: 'history', label: 'History as is', title: 'Resamples the past daily returns unchanged' },
+            ]}
+          />
+        }
       >
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Field label="Years" help="1 to 60.">
@@ -152,6 +167,25 @@ export const MonteCarlo = memo(function MonteCarlo({
         <p role="status" className="mt-3 h-5 text-xs text-ink-2">
           {job.pending ? `Running ${sims.toLocaleString()} simulations…` : res ? `${(job.input?.sims ?? sims).toLocaleString()} simulations done.` : ''}
         </p>
+        <ReliabilityNote className="mt-3">
+          {model === 'calibrated' ? (
+            <>
+              {res?.adjustment && (
+                <>
+                  For this portfolio the simulation grows at {pct(Math.expm1(res.adjustment.drift))} a year on average before inflation, instead of the backtest's{' '}
+                  {pct(Math.expm1(res.adjustment.historicalDrift))}
+                  {Math.abs(res.adjustment.scale - 1) >= 0.02
+                    ? `, and spreads outcomes ${pct(Math.abs(res.adjustment.scale - 1), 0)} ${res.adjustment.scale > 1 ? 'wider' : 'narrower'} because today's volatility is ${res.adjustment.scale > 1 ? 'above' : 'below'} its long-run level`
+                    : ''}
+                  .{' '}
+                </>
+              )}
+              {NOTES.montecarlo.calibrated}
+            </>
+          ) : (
+            NOTES.montecarlo.history
+          )}
+        </ReliabilityNote>
       </Card>
 
       {job.error && !job.pending && (
@@ -230,7 +264,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                 <>
                   After {yearsText(shownYears)} the median path reaches {money(res.percentiles.p50[last])}, and 90% of paths end between {money(res.percentiles.p5[last])} and{' '}
                   {money(res.percentiles.p95[last])}. This assumes the future draws from the same {a.portfolio.returns.length.toLocaleString()} daily returns as the
-                  backtest, which it will not exactly do.
+                  backtest{res.adjustment ? ', re-centred and re-scaled as described above' : ''}, which it will not exactly do.
                 </>
               }
               table={{ caption: "Simulated value percentiles in today's dollars", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}

@@ -6,8 +6,8 @@ export interface Holding {
   weight: number;
 }
 
-export type Tab = 'overview' | 'optimize' | 'regimes' | 'montecarlo' | 'correlation';
-export const TAB_KEYS: Tab[] = ['overview', 'optimize', 'regimes', 'montecarlo', 'correlation'];
+export type Tab = 'overview' | 'optimize' | 'regimes' | 'montecarlo' | 'correlation' | 'reliability';
+export const TAB_KEYS: Tab[] = ['overview', 'optimize', 'regimes', 'montecarlo', 'correlation', 'reliability'];
 
 export interface McSettings {
   years: number;
@@ -19,6 +19,11 @@ export interface McSettings {
   start: number | null;
   /** null = use the sidebar's monthly addition. Negative values model withdrawals. */
   monthly: number | null;
+  /**
+   * 'calibrated' tempers the past average return and starts from today's volatility, the
+   * setting that scored best out of sample (EVALUATION.md); 'history' resamples the past as is.
+   */
+  model: 'calibrated' | 'history';
 }
 
 export interface RegimeSettings {
@@ -38,7 +43,7 @@ export interface AppState {
   monthly: number;
   riskFree: number;
   costBps: number;
-  covMethod: 'sample' | 'ledoit-wolf';
+  covMethod: 'sample' | 'ledoit-wolf' | 'ewma';
   maxWeight: number;
   tab: Tab;
   mc: McSettings;
@@ -135,7 +140,7 @@ export const DEFAULT_STATE: AppState = {
   covMethod: 'ledoit-wolf',
   maxWeight: 100,
   tab: 'overview',
-  mc: { years: 20, sims: 2000, inflation: 2.5, goal: 250_000, start: null, monthly: null },
+  mc: { years: 20, sims: 2000, inflation: 2.5, goal: 250_000, start: null, monthly: null, model: 'calibrated' },
   regimes: { k: 3, window: 21, source: 'benchmark' },
   uploads: [],
 };
@@ -172,6 +177,7 @@ export function encodeState(s: AppState): string {
   if (mc.goal !== d.goal) q.set('g', String(mc.goal));
   if (mc.start != null) q.set('ms', String(mc.start));
   if (mc.monthly != null) q.set('mm', String(mc.monthly));
+  if (mc.model !== d.model) q.set('mcm', mc.model);
   const rg = s.regimes;
   if (rg.k !== DEFAULT_STATE.regimes.k) q.set('k', String(rg.k));
   if (rg.window !== DEFAULT_STATE.regimes.window) q.set('win', String(rg.window));
@@ -258,7 +264,8 @@ export function decodeStateWithNotes(hash: string): Decoded {
   s.monthly = num('m', LIMITS.monthly, s.monthly, 'the monthly addition');
   s.riskFree = num('rf', LIMITS.riskFree, s.riskFree, 'the risk-free rate');
   s.costBps = num('tc', LIMITS.costBps, s.costBps, 'the trading cost');
-  s.covMethod = q.get('cov') === 'sample' ? 'sample' : 'ledoit-wolf';
+  const cov = q.get('cov');
+  s.covMethod = cov === 'sample' || cov === 'ewma' ? cov : 'ledoit-wolf';
   s.maxWeight = num('cap', LIMITS.maxWeight, 100, 'the max weight');
 
   const tab = q.get('tab');
@@ -276,6 +283,7 @@ export function decodeStateWithNotes(hash: string): Decoded {
   mc.goal = num('g', LIMITS.mcGoal, mc.goal, 'the goal');
   mc.start = q.get('ms') != null ? num('ms', LIMITS.mcStart, s.initial, 'the simulation starting amount') : null;
   mc.monthly = q.get('mm') != null ? num('mm', LIMITS.mcMonthly, s.monthly, 'the simulation monthly amount') : null;
+  mc.model = q.get('mcm') === 'history' ? 'history' : 'calibrated';
 
   const k = q.get('k');
   if (k === '2' || k === '3') s.regimes.k = +k as 2 | 3;

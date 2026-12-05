@@ -39,10 +39,11 @@ which is looked up through a small server function. You can host your own copy f
 | **20+ risk metrics** | CAGR, volatility, Sharpe, Sortino, Calmar, max drawdown and duration, historical VaR and CVaR, skew, kurtosis, beta, alpha, tracking error, information ratio, and up/down capture. |
 | **Charts** | Growth (log or linear), drawdowns, rolling 1/3/5/10-year returns, calendar-year returns, and risk contribution against capital weight. |
 | **Optimizers** | Efficient frontier (long-only, per-asset caps), min variance, max Sharpe, inverse volatility, equal-risk-contribution risk parity, and **Hierarchical Risk Parity**. Apply any of them with one click. |
-| **Robust estimation** | Ledoit-Wolf covariance shrinkage, the default, keeps optimizer weights stable. |
+| **Robust estimation** | Ledoit-Wolf covariance shrinkage by default, or a recent-weighted (EWMA) estimate that forecast next month's risk better in the evaluation. |
 | **HRP** | Agglomerative clustering on correlation distance, then quasi-diagonalization and recursive bisection (López de Prado, 2016), with an interactive dendrogram. |
 | **Regime detection** | A Gaussian **Hidden Markov Model** trained in-browser with Baum-Welch EM (k-means++ init, Viterbi decoding) on rolling return and volatility. Shows the current regime, a 1-month Markov forecast, the transition matrix, and how *your* portfolio behaves in each regime. |
-| **Monte Carlo** | A stationary block bootstrap of real daily returns keeps fat tails and volatility clustering. Inflation-adjusted fan chart, goal probability, and chance of a real loss. |
+| **Monte Carlo** | A stationary block bootstrap of real daily returns keeps fat tails and volatility clustering. By default it is calibrated: the average return comes from the portfolio's volatility instead of its own past, and today's volatility counts for the first months, which made its one-year bands hold the share of outcomes they promise on data the settings never saw. Inflation-adjusted fan chart, goal probability, and chance of a real loss. |
+| **Reliability** | Every method is replayed walk-forward on 91 assets since 2003 by `npm run eval`. The results sit next to each method in the app and in a Reliability tab; the method and full tables are in [EVALUATION.md](EVALUATION.md). |
 | **Correlation** | Diverging heatmap (optionally in cluster order), diversification ratio, effective number of holdings, and effective number of risk bets. |
 | **Data** | A bundled snapshot of 47 popular ETFs, stocks and crypto, with daily adjusted closes back to 2003, works offline. **Any other Yahoo Finance ticker** loads live through a tiny serverless function. You can also upload your own CSV. |
 | **Shareable** | The whole portfolio and its settings live in the URL hash, so you can send a link. |
@@ -124,7 +125,8 @@ src/core/            Pure TypeScript, framework-free, unit-tested
   optimize.ts        FISTA mean-variance solver, max-Sharpe, risk parity, capped-simplex projection
   hrp.ts             Hierarchical Risk Parity and clustering
   regimes.ts         Gaussian HMM (Baum-Welch, forward-backward, Viterbi)
-  montecarlo.ts      stationary block bootstrap
+  montecarlo.ts      stationary block bootstrap and the calibrated return adjustment
+  covariance.ts      EWMA covariance and constant-correlation shrinkage
 src/components/      React UI (Recharts)
 src/lib/compute*.ts  Web Worker that runs the analysis, regime fit and Monte Carlo off the main thread
 src/index.css        design tokens for both themes (Tailwind v4)
@@ -133,6 +135,8 @@ api/history.ts       Vercel adapter
 functions/api/       Cloudflare Pages adapter
 scripts/fetch-data.ts  snapshot builder
 scripts/snapshot.ts    checks a refreshed snapshot must pass before it is written
+scripts/eval/          walk-forward evaluation harness (npm run eval), see EVALUATION.md
+src/data/evaluation/   its committed results, read by the Reliability tab
 ```
 
 `src/core` has no React dependency. Lift it into your own project if you only need the math.
@@ -144,7 +148,10 @@ scripts/snapshot.ts    checks a refreshed snapshot must pass before it is writte
 - **Regimes** use smoothed (full-sample) posteriors, so they describe history and are not a trading signal.
 - **Trading costs** are charged on the amount traded at each rebalance and on monthly additions, and they are taken
   out of the time-weighted returns, so CAGR, Sharpe, drawdowns and the Monte Carlo all reflect them.
-- **Monte Carlo** resamples the portfolio's own historical daily returns in blocks (mean length 21 days). A balance
+- **Monte Carlo** resamples the portfolio's own historical daily returns in blocks (mean length 21 days). By default
+  the returns are first re-centred on a risk-based average (2% plus 0.4 times volatility, less half the variance) and
+  re-scaled toward today's volatility for the early part of the horizon; both settings were chosen walk-forward, see
+  [EVALUATION.md](EVALUATION.md). A balance
   never goes below zero: with withdrawals, a path that runs out stays empty, and the app reports how often that
   happens and when.
 
