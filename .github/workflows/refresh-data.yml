@@ -3,23 +3,37 @@ on:
   schedule:
     - cron: '17 23 * * 5' # Fridays after US market close
   workflow_dispatch:
+# Needed to push the snapshot. The token is only handed to the final push step;
+# checkout does not persist it, so npm install and the data script never see it.
 permissions:
   contents: write
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Do not leave the token in .git/config where dependency scripts could read it.
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # No lifecycle scripts: tsx runs without esbuild's postinstall.
+      - run: npm ci --ignore-scripts
+      # Exits non-zero and writes nothing unless every symbol refreshed and passed validation.
       - run: npm run data
+      # Check the new snapshot before anything is committed (pushes made with GITHUB_TOKEN do not trigger CI).
+      - run: npm test
+      - run: npm run typecheck
       - name: Commit snapshot
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data
-          git diff --cached --quiet || git commit -m "chore(data): refresh price snapshot"
-          git push
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "chore(data): refresh price snapshot"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:${GITHUB_REF_NAME}
