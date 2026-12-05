@@ -8,6 +8,8 @@ Backtest any mix of stocks and ETFs, see how far it fell and which holding drive
 **Hierarchical Risk Parity**, look at market regimes found by a **Hidden Markov Model**, and stress-test a plan with
 Monte Carlo. There is no sign-up, nothing is stored on a server and nothing is behind a paywall.
 
+**[Open Riskope at riskope.vercel.app](https://riskope.vercel.app)**
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/I-can-do-everything/Riskope)
 [![Deploy to Cloudflare Pages](https://img.shields.io/badge/Deploy-Cloudflare%20Pages-f38020?logo=cloudflare&logoColor=white)](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
