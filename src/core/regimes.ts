@@ -167,6 +167,34 @@ function forwardBackward(logB: number[][], p: HmmParams) {
   return { gamma, xiSum, ll };
 }
 
+/**
+ * Forward filter with fixed parameters: P(state_t | data up to t), which is what the
+ * model could have known on day t, and the log-likelihood of each observation given
+ * the ones before it (the sum is the total log-likelihood).
+ */
+export function filterHmm(X: number[][], p: HmmParams): { filtered: number[][]; stepLogLik: number[] } {
+  const logB = logEmissions(X, p);
+  const K = p.pi.length;
+  const filtered: number[][] = new Array(X.length);
+  const stepLogLik: number[] = new Array(X.length);
+  let prev: number[] | null = null;
+  for (let t = 0; t < X.length; t++) {
+    const m = Math.max(...logB[t]);
+    const a = new Array(K).fill(0);
+    for (let k = 0; k < K; k++) {
+      let s = 0;
+      if (!prev) s = p.pi[k];
+      else for (let j = 0; j < K; j++) s += prev[j] * p.A[j][k];
+      a[k] = s * Math.exp(logB[t][k] - m);
+    }
+    const sum = a.reduce((x, y) => x + y, 0) || 1e-300;
+    stepLogLik[t] = Math.log(sum) + m;
+    prev = a.map((v) => v / sum);
+    filtered[t] = prev;
+  }
+  return { filtered, stepLogLik };
+}
+
 function viterbi(logB: number[][], p: HmmParams): number[] {
   const T = logB.length;
   const K = p.pi.length;
