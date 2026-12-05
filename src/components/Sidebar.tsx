@@ -1,9 +1,13 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle, Check, ChevronRight, Link2, Loader2, Plus, RotateCw, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AlertTriangle, Check, ChevronRight, FileSpreadsheet, Link2, Loader2, Plus, RotateCw, Trash2, Upload, X } from 'lucide-react';
 import { DEFAULT_STATE, encodeState, LIMITS, matchPreset, MAX_HOLDINGS, PRESETS, TICKER_RE, type AppState, type Holding } from '../lib/state';
 import type { AssetInfo } from '../lib/data';
 import { NOTES } from '../lib/reliability';
 import { Button, Field, NumInput, inputCls } from './ui';
+import { currencySymbol } from '../lib/format';
+import { BASE_CURRENCIES, majorCurrency, type BaseCurrency } from '../core/fx';
+import { TickerSearch } from './TickerSearch';
+import { ImportDialog } from './ImportDialog';
 
 export interface HoldingStatus {
   loading?: boolean;
@@ -13,6 +17,8 @@ export interface HoldingStatus {
   needsUpload?: boolean;
   /** The load failed for a reason that may go away (network, live function). */
   canRetry?: boolean;
+  /** Quote currency of the prices, once known. */
+  currency?: string;
 }
 
 interface Props {
@@ -21,7 +27,7 @@ interface Props {
   assets: AssetInfo[];
   status: Record<string, HoldingStatus>;
   /** Resolves to an error message, or null when the file was loaded. */
-  onUpload: (file: File, symbol: string) => Promise<string | null>;
+  onUpload: (file: File, symbol: string, currency: string) => Promise<string | null>;
   onAnnounce: (msg: string) => void;
   /** Replace the holdings with an Undo offer (presets, removals). */
   onReplaceHoldings: (holdings: Holding[], message: string) => void;
@@ -38,7 +44,10 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
   const [copied, setCopied] = useState(false);
   const [pending, setPending] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState('');
+  const [importing, setImporting] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const bundled = useMemo(() => new Set(assets.map((a) => a.s)), [assets]);
   const total = state.holdings.reduce((s, h) => s + h.weight, 0);
   const is100 = Math.abs(total - 100) < 0.01;
   const thisYear = new Date().getFullYear();
@@ -57,9 +66,9 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
   const update = (patch: Partial<AppState>) => setState({ ...state, ...patch });
   const setHoldings = (holdings: Holding[]) => update({ holdings });
 
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const parts = [...new Set(ticker.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+  const add = (e?: FormEvent, text = ticker) => {
+    e?.preventDefault();
+    const parts = [...new Set(text.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
     if (!parts.length) return setTickerMsg('Type a ticker symbol first, for example VOO. Separate several with spaces or commas.');
     const invalid = parts.filter((p) => !TICKER_RE.test(p));
     const dupes = parts.filter((p) => TICKER_RE.test(p) && state.holdings.some((h) => h.symbol === p));
@@ -155,7 +164,14 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
                         <Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden /> Loading
                       </span>
                     ) : (
-                      st?.name
+                      <>
+                        {st?.currency && majorCurrency(st.currency).code !== state.base && (
+                          <span className="num mr-1 rounded border border-line px-1 py-px text-[0.6875rem] text-ink-2" title={`Priced in ${st.currency}, converted to ${state.base}`}>
+                            {st.currency}
+                          </span>
+                        )}
+                        {st?.name}
+                      </>
                     )}
                   </span>
                   <NumInput
@@ -246,20 +262,22 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
             Add a ticker
           </label>
           <div className="flex gap-2">
-            <input
+            <TickerSearch
               id="add-ticker"
-              list="asset-list"
-              className={inputCls}
-              placeholder="VOO SCHD BTC-USD"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
+              multi
+              bundled={bundled}
+              placeholder="Ticker or name, such as VOO or apple"
               value={ticker}
-              aria-describedby={tickerHelpId}
-              aria-invalid={tickerMsg ? true : undefined}
-              onChange={(e) => {
-                setTicker(e.target.value);
+              describedBy={tickerHelpId}
+              invalid={!!tickerMsg}
+              onChange={(v) => {
+                setTicker(v);
                 if (tickerMsg) setTickerMsg('');
+              }}
+              onPick={(sym) => {
+                // the suggestion replaces the ticker being typed; earlier ones are added with it
+                const before = ticker.split(/[\s,;]+/).slice(0, -1).filter(Boolean);
+                add(undefined, [...before, sym].join(' '));
               }}
             />
             <Button type="submit" variant="primary" className="h-9" aria-label="Add ticker">
@@ -267,27 +285,35 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
             </Button>
           </div>
           <p id={tickerHelpId} className={`mt-1 text-xs ${tickerMsg ? 'text-bad' : 'text-ink-3'}`} aria-live="polite">
-            {tickerMsg || `${assets.length || 'The'} bundled assets work offline. Any other Yahoo Finance ticker is fetched live when the host supports it.`}
+            {tickerMsg ||
+              `Search about 9,000 US stocks and funds, major international shares and indexes, and large cryptocurrencies by ticker or name. ${assets.length || 'The'} of them work offline; the others are fetched live when the host supports it.`}
           </p>
         </form>
-        <datalist id="asset-list">
-          {assets.map((a) => (
-            <option key={a.s} value={a.s}>
-              {a.n} ({a.k})
-            </option>
-          ))}
-        </datalist>
 
         <div className="mt-3 border-t border-line pt-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fileRef.current?.click()}
-            disabled={n >= MAX_HOLDINGS}
-            title={n >= MAX_HOLDINGS ? `The portfolio already has ${MAX_HOLDINGS} holdings. Remove one to upload another.` : 'Upload a CSV with Date and Close columns'}
-          >
-            <Upload size={14} aria-hidden /> Upload your own prices (CSV)
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => importRef.current?.click()}
+              title="Read the positions file your broker lets you download, and turn it into weights"
+            >
+              <FileSpreadsheet size={14} aria-hidden /> Import holdings from a broker
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => fileRef.current?.click()}
+              disabled={n >= MAX_HOLDINGS}
+              title={n >= MAX_HOLDINGS ? `The portfolio already has ${MAX_HOLDINGS} holdings. Remove one to upload another.` : 'Upload a CSV with Date and Close columns'}
+            >
+              <Upload size={14} aria-hidden /> Upload your own prices (CSV)
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-ink-3">
+            Holdings import reads positions downloads from Fidelity, Schwab, Vanguard and Interactive Brokers, Robinhood activity reports, or any CSV with a ticker column.
+            Files stay in this browser tab.
+          </p>
           {n >= MAX_HOLDINGS && <p className="mt-1 text-xs text-ink-3">The portfolio has {MAX_HOLDINGS} holdings, the most Riskope analyses at once. Remove one to add or upload another.</p>}
           {uploadWarning && (
             <p role="status" className="mt-2 flex items-start gap-1.5 text-xs text-warn">
@@ -315,6 +341,19 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
               e.target.value = '';
             }}
           />
+          <input
+            ref={importRef}
+            type="file"
+            accept=".csv,.txt,text/csv,text/plain"
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) setImporting(f);
+              e.target.value = '';
+            }}
+          />
         </div>
       </section>
 
@@ -324,7 +363,7 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
         </h2>
         <div className="grid grid-cols-2 gap-x-3 gap-y-3">
           <Field label="Benchmark" hint="The asset your portfolio is compared against, usually a broad index fund such as SPY.">
-            {(id) => <BenchmarkInput id={id} value={state.benchmark} onCommit={(benchmark) => update({ benchmark })} />}
+            {(id) => <BenchmarkInput id={id} value={state.benchmark} bundled={bundled} onCommit={(benchmark) => update({ benchmark })} />}
           </Field>
           <Field label="Rebalance">
             {(id) => (
@@ -333,6 +372,20 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
                 <option value="annual">Yearly</option>
+              </select>
+            )}
+          </Field>
+          <Field
+            label="Base currency"
+            hint="Every price is converted into this currency with Yahoo Finance's daily exchange rates, so the results include currency moves, as they would for an investor who spends it."
+          >
+            {(id) => (
+              <select id={id} className={inputCls} value={state.base} onChange={(e) => update({ base: e.target.value as BaseCurrency })}>
+                {BASE_CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </select>
             )}
           </Field>
@@ -361,10 +414,10 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
               </select>
             )}
           </Field>
-          <Field label="Starting amount ($)">
+          <Field label={`Starting amount (${currencySymbol()})`}>
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={state.initial} min={LIMITS.initial[0]} max={LIMITS.initial[1]} step={1000} onChange={(v) => update({ initial: v })} />}
           </Field>
-          <Field label="Monthly addition ($)" hint="Added on the first trading day of each month at the target weights. Returns stay time-weighted, so additions do not inflate them.">
+          <Field label={`Monthly addition (${currencySymbol()})`} hint="Added on the first trading day of each month at the target weights. Returns stay time-weighted, so additions do not inflate them.">
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={state.monthly} min={LIMITS.monthly[0]} max={LIMITS.monthly[1]} step={100} onChange={(v) => update({ monthly: v })} />}
           </Field>
           <Field label="Risk-free rate (%)" hint="The yearly cash yield used for Sharpe, Sortino and alpha.">
@@ -427,14 +480,23 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
         </a>
       </section>
 
+      <ImportDialog
+        file={importing}
+        onCancel={() => setImporting(null)}
+        onApply={(holdings, message) => {
+          setImporting(null);
+          onReplaceHoldings(holdings, message);
+        }}
+      />
       <UploadDialog
         file={pending}
         onCancel={() => setPending(null)}
-        onConfirm={async (sym) => {
+        base={state.base}
+        onConfirm={async (sym, currency) => {
           const f = pending;
           setPending(null);
           if (!f) return;
-          const err = await onUpload(f, sym);
+          const err = await onUpload(f, sym, currency);
           setUploadError(err ?? '');
         }}
       />
@@ -446,7 +508,7 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
  * Benchmark ticker field. Commits after a pause in typing, on Enter or on blur, so
  * partial tickers ("S", "SP") are not fetched one by one.
  */
-function BenchmarkInput({ id, value, onCommit }: { id: string; value: string; onCommit: (v: string) => void }) {
+function BenchmarkInput({ id, value, onCommit, bundled }: { id: string; value: string; onCommit: (v: string) => void; bundled: Set<string> }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const v = text.toUpperCase().trim();
@@ -461,26 +523,27 @@ function BenchmarkInput({ id, value, onCommit }: { id: string; value: string; on
     else if (!valid) setText(value);
   };
   return (
-    <input
+    <TickerSearch
       id={id}
-      list="asset-list"
+      bundled={bundled}
       className={`${inputCls} num`}
       value={text}
-      autoComplete="off"
-      autoCapitalize="characters"
-      spellCheck={false}
-      aria-invalid={v && !valid ? true : undefined}
-      onChange={(e) => setText(e.target.value.toUpperCase())}
+      invalid={!!v && !valid}
+      onChange={(t) => setText(t.toUpperCase())}
       onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      onPick={(sym) => {
+        setText(sym);
+        if (sym !== value) onCommit(sym);
+      }}
     />
   );
 }
 
 /** Asks for the label of an uploaded CSV series (replaces window.prompt). */
-function UploadDialog({ file, onCancel, onConfirm }: { file: File | null; onCancel: () => void; onConfirm: (symbol: string) => void }) {
+function UploadDialog({ file, onCancel, onConfirm, base }: { file: File | null; onCancel: () => void; onConfirm: (symbol: string, currency: string) => void; base: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [label, setLabel] = useState('');
+  const [currency, setCurrency] = useState('USD');
   const [err, setErr] = useState('');
   const opener = useRef<Element | null>(null);
 
@@ -491,15 +554,16 @@ function UploadDialog({ file, onCancel, onConfirm }: { file: File | null; onCanc
       opener.current = document.activeElement;
       setLabel(file.name.replace(/\.csv$/i, '').toUpperCase().replace(/[^A-Z0-9.\-^=]/g, '').replace(/^[^A-Z0-9^]+/, '').slice(0, 12));
       setErr('');
+      setCurrency(base);
       d.showModal();
     } else if (!file && d.open) d.close();
-  }, [file]);
+  }, [file, base]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const sym = label.trim().toUpperCase();
     if (!TICKER_RE.test(sym)) return setErr('Use 1 to 15 letters, digits, dots or dashes, starting with a letter or digit.');
-    onConfirm(sym);
+    onConfirm(sym, currency);
   };
 
   return (
@@ -540,6 +604,16 @@ function UploadDialog({ file, onCancel, onConfirm }: { file: File | null; onCanc
         <p id="upload-err" className="mt-1 min-h-[1.125rem] text-xs text-bad">
           {err}
         </p>
+        <label htmlFor="upload-currency" className="label mb-1 mt-1 block">
+          Currency of these prices
+        </label>
+        <select id="upload-currency" className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          {[...new Set([...BASE_CURRENCIES, 'NZD', 'ZAR', 'BRL', 'MXN', 'KRW', 'TWD', 'CNY'])].map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
         <div className="mt-3 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => ref.current?.close()}>
             Cancel

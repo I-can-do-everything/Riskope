@@ -16,10 +16,18 @@ describe('shared-link state', () => {
       mc: { years: 35, sims: 5000, inflation: 3, goal: 1_000_000, start: 50_000, monthly: -2000, model: 'history' as const },
       regimes: { k: 2 as const, window: 63 as const, source: 'portfolio' as const },
       uploads: ['BND'],
+      base: 'EUR' as const,
     };
     const { state, notes } = decode('#' + encodeState(s));
     expect(state).toEqual(s);
     expect(notes).toEqual([]);
+  });
+
+  it('reads the base currency and explains one it does not offer', () => {
+    expect(decode('#ccy=gbp').state.base).toBe('GBP');
+    const bad = decode('#ccy=XYZ');
+    expect(bad.state.base).toBe('USD');
+    expect(bad.notes.join(' ')).toMatch(/base currency/);
   });
 
   it('opens the Reliability tab from a link and defaults to the calibrated simulation', () => {

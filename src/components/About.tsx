@@ -42,7 +42,8 @@ export function AboutDialog({ open, onClose, updated }: { open: boolean; onClose
         <div className="mt-3 space-y-3 text-base text-ink-2">
           <p>
             Riskope backtests a mix of stocks and ETFs and measures its risk. Everything is calculated in your browser. The only thing that ever leaves it is a ticker
-            symbol that is not in the bundled list, which is looked up through a small server function; your weights and amounts are never sent anywhere. Prices are adjusted daily closes from Yahoo Finance{updated ? `, with the bundled snapshot last refreshed on ${updated}` : ''}.
+            symbol that is not in the bundled list, or an exchange rate that is not bundled, which is looked up through a small server function; your weights, amounts and
+            any brokerage file you import are never sent anywhere. Prices are adjusted daily closes from Yahoo Finance{updated ? `, with the bundled snapshot last refreshed on ${updated}` : ''}.
           </p>
           <p>
             It is an educational tool. The numbers describe what happened in the past and how sensitive a mix has been to it; they are not a forecast and not

@@ -1,4 +1,5 @@
 import type { PriceSeries } from '../core/series';
+import { buildIndex, type SearchIndex, type SymbolDirectory } from '../core/search';
 
 export interface AssetInfo {
   s: string;
@@ -18,6 +19,12 @@ let indexPromise: Promise<DataIndex> | null = null;
 let bundled: Set<string> | null = null;
 const cache = new Map<string, Promise<PriceSeries>>();
 const uploads = new Map<string, PriceSeries>();
+/** Where each loaded series came from, for the data coverage report. */
+const sources = new Map<string, 'bundled' | 'live' | 'upload'>();
+
+export function sourceOf(symbol: string): 'bundled' | 'live' | 'upload' {
+  return sources.get(symbol.toUpperCase()) ?? 'bundled';
+}
 
 export const OFFLINE_MESSAGE = "Couldn't reach the price service. Check your connection and try again.";
 
@@ -38,6 +45,7 @@ export function loadIndex(): Promise<DataIndex> {
 
 export function registerUpload(series: PriceSeries) {
   uploads.set(series.symbol, series);
+  sources.set(series.symbol, 'upload');
   cache.set(series.symbol, Promise.resolve(series));
 }
 
@@ -110,11 +118,56 @@ export function loadSeries(symbol: string): Promise<PriceSeries> {
   const p = (async () => {
     if (bundled === null || bundled.has(sym)) {
       const s = await loadBundled(sym);
-      if (s) return s;
+      if (s) {
+        sources.set(sym, 'bundled');
+        return s;
+      }
     }
-    return loadLive(sym);
+    const s = await loadLive(sym);
+    sources.set(sym, 'live');
+    return s;
   })();
   cache.set(sym, p);
   p.catch(() => cache.delete(sym));
   return p;
+}
+
+const fxCache = new Map<string, Promise<PriceSeries>>();
+
+/**
+ * Dollars per unit of an ISO currency, as a daily series. The major currencies are
+ * bundled under /data/fx; any other comes from Yahoo ("<CODE>USD=X") through the
+ * same live proxy as prices.
+ */
+export function loadFx(code: string): Promise<PriceSeries> {
+  const iso = code.toUpperCase();
+  const hit = fxCache.get(iso);
+  if (hit) return hit;
+  const p = (async () => {
+    if (!/^[A-Z]{3}$/.test(iso)) throw new Error(`${code} is not a currency code.`);
+    const r = await get(`/data/fx/${iso}.json`);
+    if (r.ok && isJson(r)) return (await r.json()) as PriceSeries;
+    try {
+      return await loadLive(`${iso}USD=X`);
+    } catch (e) {
+      throw new Error(`The ${iso} exchange rate could not be loaded. ${(e as Error).message}`);
+    }
+  })();
+  fxCache.set(iso, p);
+  p.catch(() => fxCache.delete(iso));
+  return p;
+}
+
+let directory: Promise<SearchIndex> | null = null;
+
+/** The ticker search directory, fetched once on first use (about 110 KB compressed). */
+export function loadDirectory(): Promise<SearchIndex> {
+  directory ??= fetch('/data/symbols.json')
+    .then((r) => {
+      if (!r.ok || !isJson(r)) throw new Error('The ticker list could not be loaded.');
+      return r.json() as Promise<SymbolDirectory>;
+    })
+    .then(buildIndex);
+  directory.catch(() => (directory = null));
+  return directory;
 }

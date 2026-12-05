@@ -11,10 +11,13 @@ import { Button, CardSkeleton, Logo, Notice, Skeleton, Tabs } from './components
 import { ThemeToggle } from './components/ThemeToggle';
 import { AboutDialog } from './components/About';
 import { rangeLabel } from './lib/analysis';
-import { forgetSeries, loadIndex, loadSeries, registerUpload, type AssetInfo } from './lib/data';
+import { forgetSeries, loadFx, loadIndex, loadSeries, registerUpload, sourceOf, type AssetInfo } from './lib/data';
+import { majorCurrency } from './core/fx';
+import { setMoneyCurrency } from './lib/format';
+import { DataWarnings } from './components/DataCoverage';
 import { decodeStateWithNotes, encodeState, MAX_HOLDINGS, type AppState, type Holding, type McSettings, type RegimeSettings, type Tab } from './lib/state';
 import { checkPriceSeries, type PriceSeries } from './core/series';
-import { parseCsvOffThread, useComputed } from './lib/compute';
+import { parseCsvOffThread, useComputed, type Jobs } from './lib/compute';
 import { AUTHOR, REPO_URL } from './lib/site';
 
 const TABS: { key: Tab; label: string }[] = [
@@ -49,6 +52,10 @@ export default function App() {
   const [announce, setAnnounce] = useState('');
   const [undo, setUndo] = useState<{ message: string; before: Holding[]; after: Holding[] } | null>(null);
   const [uploadWarning, setUploadWarning] = useState('');
+  const [fx, setFx] = useState<Record<string, PriceSeries>>({});
+  const [fxErrors, setFxErrors] = useState<Record<string, string>>({});
+  // Every amount on screen is in the base currency; set it before anything renders.
+  setMoneyCurrency(state.base);
 
   useEffect(() => {
     loadIndex()
@@ -117,6 +124,40 @@ export default function App() {
     }
   }, [needed, series, errors, uploadSet]);
 
+  // Exchange rates for every currency the loaded prices are in, plus the base currency.
+  const fxNeeded = useMemo(() => {
+    const codes = new Set<string>([state.base]);
+    for (const sym of needed) {
+      const cur = series[sym]?.currency;
+      if (cur) codes.add(majorCurrency(cur).code);
+    }
+    // Nothing to convert when every price is already in the base currency.
+    if (codes.size < 2) return [];
+    codes.delete('USD');
+    return [...codes].sort();
+  }, [needed, series, state.base]);
+  useEffect(() => {
+    for (const code of fxNeeded) {
+      if (fx[code] || fxErrors[code]) continue;
+      loadFx(code)
+        .then((s) => setFx((prev) => ({ ...prev, [code]: s })))
+        .catch((e: Error) => {
+          setFxErrors((prev) => ({ ...prev, [code]: e.message }));
+          setAnnounce(e.message);
+        });
+    }
+  }, [fxNeeded, fx, fxErrors]);
+  const fxLoading = fxNeeded.some((c) => !fx[c] && !fxErrors[c]);
+  /** Why a loaded series cannot be shown in the base currency, if it cannot. */
+  const fxProblem = (sym: string): string | undefined => {
+    const cur = series[sym]?.currency;
+    if (!cur) return undefined;
+    const code = majorCurrency(cur).code;
+    if (code === state.base) return undefined;
+    const missing = [code, state.base].filter((c) => c !== 'USD' && fxErrors[c]);
+    return missing.length ? `${sym} is priced in ${code}, and the ${missing.join(' and ')} exchange rate needed to convert it into ${state.base} could not be loaded. ${fxErrors[missing[0]]}` : undefined;
+  };
+
   const retry = useCallback((sym: string) => {
     forgetSeries(sym);
     setErrors(({ [sym]: _, ...rest }) => rest);
@@ -130,10 +171,11 @@ export default function App() {
         s,
         {
           loading: !series[s] && !errors[s] && !missingUpload,
-          error: missingUpload ? `${s} came from a file you uploaded, and uploaded prices are not kept in links or after a reload. Upload the file again to include it.` : errors[s],
+          error: missingUpload ? `${s} came from a file you uploaded, and uploaded prices are not kept in links or after a reload. Upload the file again to include it.` : (errors[s] ?? fxProblem(s)),
           needsUpload: missingUpload,
           canRetry: !!errors[s] && !missingUpload,
           name: series[s]?.name ?? assets.find((a) => a.s === s)?.n,
+          currency: series[s]?.currency,
         },
       ];
     }),
@@ -141,16 +183,24 @@ export default function App() {
   const loadingSyms = needed.filter((s) => status[s].loading);
   const loading = loadingSyms.length > 0;
   // Holdings with weight that cannot be included, so the results can say so plainly.
-  const excluded = state.holdings.filter((h) => h.weight > 0 && !series[h.symbol] && !status[h.symbol]?.loading).map((h) => h.symbol);
+  const convertible = (sym: string) => !!series[sym] && !fxProblem(sym);
+  const excluded = state.holdings.filter((h) => h.weight > 0 && !convertible(h.symbol) && !status[h.symbol]?.loading).map((h) => h.symbol);
 
-  const { holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight } = state;
-  const prep = useMemo((): { input: { series: Record<string, PriceSeries>; state: AppState } | null; error?: string } => {
-    if (loading) return { input: null };
+  const { holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight, base } = state;
+  const prep = useMemo((): { input: Jobs['analyze']['in'] | null; error?: string } => {
+    if (loading || fxLoading) return { input: null };
+    const fxProblemOf = (sym: string) => {
+      const cur = series[sym]?.currency;
+      if (!cur) return false;
+      const code = majorCurrency(cur).code;
+      return code !== base && [code, base].some((c) => c !== 'USD' && fxErrors[c]);
+    };
     if (startYear && endYear && startYear > endYear) {
       return { input: null, error: `The start year (${startYear}) is after the end year (${endYear}). Pick an end year that comes later, or set the start year to an earlier one.` };
     }
     if (!series[benchmark]) return { input: null, error: `The benchmark ${benchmark || '(empty)'} could not be loaded. Pick another benchmark, such as SPY.` };
-    const usable = holdings.filter((h) => series[h.symbol] && h.weight > 0);
+    if (fxProblemOf(benchmark)) return { input: null, error: `The benchmark ${benchmark} cannot be converted into ${base} because an exchange rate could not be loaded. Pick another benchmark or base currency.` };
+    const usable = holdings.filter((h) => series[h.symbol] && h.weight > 0 && !fxProblemOf(h.symbol));
     if (!usable.length) {
       return {
         input: null,
@@ -159,16 +209,18 @@ export default function App() {
           : 'Add at least one holding with a weight above 0% to see results.',
       };
     }
-    const used = Object.fromEntries([...usable.map((h) => h.symbol), benchmark].map((s) => [s, series[s]]));
-    const analysisState = { holdings: usable, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight } as AppState;
-    return { input: { series: used, state: analysisState } };
-  }, [loading, series, holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight]);
+    const syms = [...new Set([...usable.map((h) => h.symbol), benchmark])];
+    const used = Object.fromEntries(syms.map((s) => [s, series[s]]));
+    const info = Object.fromEntries(syms.map((s) => [s, { source: sourceOf(s), currency: series[s].currency ?? 'USD', type: series[s].type }]));
+    const analysisState = { holdings: usable, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight, base } as AppState;
+    return { input: { series: used, state: analysisState, info, fx } };
+  }, [loading, fxLoading, fx, fxErrors, series, holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight, base]);
 
   const comp = useComputed('analyze', prep.input);
   const a = prep.error ? undefined : comp.data;
   const analyzed = comp.input?.state ?? state;
   const error = prep.error ?? (!comp.pending && !loading ? comp.error : undefined);
-  const busy = loading || comp.pending;
+  const busy = loading || fxLoading || comp.pending;
   const holdingCount = prep.input?.state.holdings.length ?? state.holdings.length;
 
   const setTab = useCallback((tab: Tab) => setState((s) => ({ ...s, tab })), []);
@@ -196,13 +248,13 @@ export default function App() {
     setAnnounce('Restored the previous holdings.');
   };
 
-  const onUpload = async (file: File, symbol: string): Promise<string | null> => {
+  const onUpload = async (file: File, symbol: string, currency: string): Promise<string | null> => {
     setUploadWarning('');
     if (file.size > MAX_UPLOAD_BYTES) return `That file is ${(file.size / 1024 / 1024).toFixed(0)} MB. Riskope reads files up to 20 MB, which is far more than a century of daily prices.`;
     const exists = state.holdings.some((h) => h.symbol === symbol);
     if (!exists && state.holdings.length >= MAX_HOLDINGS) return `The portfolio already has ${MAX_HOLDINGS} holdings, which is the most Riskope analyses at once. Remove one first.`;
     try {
-      const s = await parseCsvOffThread(await file.text(), symbol);
+      const s = await parseCsvOffThread(await file.text(), symbol, currency);
       registerUpload(s);
       setSeries((prev) => ({ ...prev, [s.symbol]: s }));
       setErrors(({ [s.symbol]: _, ...rest }) => rest);
@@ -250,11 +302,12 @@ export default function App() {
   const subtitle = a ? (
     <>
       Backtest from <span className="num">{rangeLabel(a).replace(' → ', ' to ')}</span>
+      {a.base !== 'USD' && <> in {a.base}</>}
       {a.limitingSymbol && <>, starting when {a.limitingSymbol} has data</>}
       {excluded.length > 0 && <>, without {listNames(excluded)}</>}.
     </>
-  ) : loading ? (
-    `Loading price history for ${loadingSyms.length > 4 ? `${loadingSyms.slice(0, 4).join(', ')} and ${loadingSyms.length - 4} more` : listNames(loadingSyms)}…`
+  ) : loading || fxLoading ? (
+    loadingSyms.length === 0 ? `Loading ${fxNeeded.filter((c) => !fx[c]).join(', ')} exchange rates…` : `Loading price history for ${loadingSyms.length > 4 ? `${loadingSyms.slice(0, 4).join(', ')} and ${loadingSyms.length - 4} more` : listNames(loadingSyms)}…`
   ) : comp.pending ? (
     `Calculating results for ${holdingCount} ${holdingCount === 1 ? 'holding' : 'holdings'}…`
   ) : error ? (
@@ -353,6 +406,13 @@ export default function App() {
                   {error}
                 </Notice>
               </div>
+            )}
+            {state.tab !== 'reliability' && a && !error && (
+              <DataWarnings
+                coverage={a.coverage}
+                held={state.holdings.map((h) => h.symbol)}
+                onRemove={(syms) => replaceHoldings(state.holdings.filter((h) => !syms.includes(h.symbol)), `Removed ${listNames(syms)}.`)}
+              />
             )}
             {state.tab === 'reliability' && <Evidence />}
             {state.tab !== 'reliability' && !a && !error && <ResultsSkeleton />}

@@ -272,6 +272,9 @@
     color: var(--ink);
     box-shadow: var(--shadow-pop);
   }
+  dialog.sheet.sheet-wide {
+    max-width: min(52rem, calc(100vw - 2rem));
+  }
   dialog.sheet::backdrop {
     background: rgb(5 10 20 / 0.5);
   }

@@ -1,15 +1,15 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { analyze, toView, type AnalysisView } from './analysis';
+import { analyze, toView, type AnalysisExtras, type AnalysisView } from './analysis';
 import { detectRegimes, type RegimeAnalysis } from '../core/regimes';
 import { monteCarlo, type MonteCarloInput, type MonteCarloResult } from '../core/montecarlo';
 import { parsePriceCsv, type PriceSeries } from '../core/series';
 import type { AppState } from './state';
 
 export interface Jobs {
-  analyze: { in: { series: Record<string, PriceSeries>; state: AppState }; out: AnalysisView };
+  analyze: { in: { series: Record<string, PriceSeries>; state: AppState } & AnalysisExtras; out: AnalysisView };
   regimes: { in: { returns: number[]; k: number; window: number }; out: RegimeAnalysis };
   montecarlo: { in: MonteCarloInput; out: MonteCarloResult };
-  csv: { in: { text: string; symbol: string }; out: PriceSeries };
+  csv: { in: { text: string; symbol: string; currency?: string }; out: PriceSeries };
 }
 export type Kind = keyof Jobs;
 export interface ComputeRequest {
@@ -113,7 +113,7 @@ class Lane<K extends Kind> {
 function compute<K extends Kind>(kind: K, payload: Jobs[K]['in']): Jobs[K]['out'] {
   if (kind === 'analyze') {
     const p = payload as Jobs['analyze']['in'];
-    return toView(analyze(p.series, p.state)) as Jobs[K]['out'];
+    return toView(analyze(p.series, p.state, p)) as Jobs[K]['out'];
   }
   if (kind === 'regimes') {
     const p = payload as Jobs['regimes']['in'];
@@ -121,7 +121,7 @@ function compute<K extends Kind>(kind: K, payload: Jobs[K]['in']): Jobs[K]['out'
   }
   if (kind === 'csv') {
     const p = payload as Jobs['csv']['in'];
-    return parsePriceCsv(p.text, p.symbol) as Jobs[K]['out'];
+    return { ...parsePriceCsv(p.text, p.symbol), currency: p.currency ?? 'USD' } as Jobs[K]['out'];
   }
   return monteCarlo(payload as MonteCarloInput) as Jobs[K]['out'];
 }
@@ -138,8 +138,8 @@ const lanes: { [K in Kind]?: Lane<K> } = {};
 const lane = <K extends Kind>(k: K): Lane<K> => (lanes[k] ??= new Lane(k) as never) as Lane<K>;
 
 /** Parse an uploaded CSV in the worker, so a large file does not freeze the page. */
-export async function parseCsvOffThread(text: string, symbol: string): Promise<PriceSeries> {
-  const r = await lane('csv').run({ text, symbol });
+export async function parseCsvOffThread(text: string, symbol: string, currency = 'USD'): Promise<PriceSeries> {
+  const r = await lane('csv').run({ text, symbol, currency });
   if (r === SUPERSEDED) throw new Error('A newer upload replaced this one.');
   return r as PriceSeries;
 }

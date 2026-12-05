@@ -6,6 +6,15 @@ import { efficientFrontier, inverseVolatility, maxSharpe, minVariance, portfolio
 import { hrp, type DendroNode } from '../core/hrp';
 import { recentCovariance } from '../core/covariance';
 import type { AppState } from './state';
+import { convertSeries, majorCurrency } from '../core/fx';
+import { describeCoverage, type Coverage, type SeriesInfo } from '../core/coverage';
+
+/** Where each series came from and what currency it is in, plus the exchange rates to convert it. */
+export interface AnalysisExtras {
+  info?: Record<string, Omit<SeriesInfo, 'fx'>>;
+  /** Dollars per unit, keyed by ISO code: { EUR: EURUSD=X series, ... }. */
+  fx?: Record<string, PriceSeries>;
+}
 
 export interface StrategyResult {
   key: string;
@@ -41,15 +50,32 @@ export interface Analysis {
   maxWeightUsed: number;
   /** True when the user's max weight could not be met and was raised to 1/n. */
   maxWeightRaised: boolean;
+  /** Currency all prices and amounts are in. */
+  base: string;
+  /** What the price data covers and what had to be left out. */
+  coverage: Coverage;
 }
 
-export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppState): Analysis {
+export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppState, extras: AnalysisExtras = {}): Analysis {
   const holdings = state.holdings.filter((h) => seriesBySymbol[h.symbol]);
   const symbols = holdings.map((h) => h.symbol);
   const benchSym = state.benchmark;
   const benchIncluded = symbols.includes(benchSym);
   const all = benchIncluded ? symbols : [...symbols, benchSym];
-  const series = all.map((s) => seriesBySymbol[s]);
+  const base = state.base ?? 'USD';
+  // Convert every series into the base currency first, so returns include currency moves.
+  const info: Record<string, SeriesInfo> = {};
+  const series = all.map((sym) => {
+    const raw = seriesBySymbol[sym];
+    const meta = extras.info?.[sym] ?? { source: 'bundled' as const, currency: raw.currency ?? 'USD', type: raw.type };
+    const cur = meta.currency || 'USD';
+    info[sym] = { ...meta, currency: cur };
+    if (majorCurrency(cur).code === base && majorCurrency(cur).per === 1) return raw;
+    const conv = convertSeries(raw, cur, base, extras.fx ?? {});
+    if (majorCurrency(cur).code !== base) info[sym].fx = { to: base, rateStarts: conv.rateStarts, dropped: conv.dropped, rateGaps: conv.rateGaps };
+    if (conv.series.d.length < 2) throw new Error(`${sym} has no prices on days with a ${majorCurrency(cur).code} to ${base} exchange rate, so it cannot be shown in ${base}.`);
+    return conv.series;
+  });
   const from = state.startYear ? isoToDay(`${state.startYear}-01-01`) : -Infinity;
   const to = state.endYear ? isoToDay(`${state.endYear}-12-31`) : Infinity;
   const alignedAll = alignSeries(series, from, to);
@@ -57,7 +83,17 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     throw new Error(`The start year (${state.startYear}) is after the end year (${state.endYear}). Pick an end year that comes later.`);
   }
   if (alignedAll.days.length < 60) {
-    throw new Error('These holdings share less than about three months of price history in the chosen years. Widen the date range, or remove the holding with the shortest history.');
+    // Say which holding is responsible, rather than only that the overlap is short.
+    const span = series.map((s) => ({ s: s.symbol, a: s.d.find((d) => d >= from), b: [...s.d].reverse().find((d) => d <= to) }));
+    const late = span.reduce((m, x) => ((x.a ?? Infinity) > (m.a ?? Infinity) ? x : m));
+    const early = span.reduce((m, x) => ((x.b ?? -Infinity) < (m.b ?? -Infinity) ? x : m));
+    const detail =
+      late.a == null
+        ? `${late.s} has no prices in the chosen years.`
+        : early.b != null && late.a != null && early.b < late.a
+          ? `${early.s} stops on ${dayToISO(early.b)}, before ${late.s} starts on ${dayToISO(late.a)}, so they never trade at the same time.`
+          : `${late.s} starts on ${dayToISO(late.a)}${early.b != null && early.s !== late.s ? ` and ${early.s} stops on ${dayToISO(early.b)}` : ''}.`;
+    throw new Error(`These holdings share less than about three months of price history in the chosen years. ${detail} Widen the date range, or remove that holding.`);
   }
   let limiting = series[0];
   for (const s of series) if (s.d[0] > limiting.d[0]) limiting = s;
@@ -165,6 +201,8 @@ export function analyze(seriesBySymbol: Record<string, PriceSeries>, state: AppS
     hrpOrder: h.order,
     maxWeightUsed,
     maxWeightRaised,
+    base,
+    coverage: describeCoverage(series, info, from, to, alignedAll.days.length),
   };
 }
 

@@ -7,6 +7,10 @@ export interface PriceSeries {
   d: number[];
   /** Adjusted close. */
   c: number[];
+  /** Quote currency (USD when absent). London listings use GBp, pence. */
+  currency?: string;
+  /** Yahoo instrument type when known (EQUITY, ETF, INDEX, CRYPTOCURRENCY, CURRENCY, MUTUALFUND). */
+  type?: string;
 }
 
 export interface AlignedPrices {

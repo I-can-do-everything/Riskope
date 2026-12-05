@@ -13,7 +13,8 @@
     "test": "vitest run",
     "data": "tsx scripts/fetch-data.ts",
     "eval": "tsx scripts/eval/run.ts",
-    "eval:data": "tsx scripts/eval/fetch.ts"
+    "eval:data": "tsx scripts/eval/fetch.ts",
+    "symbols": "python3 -I scripts/symbols/build_symbols.py"
   },
   "keywords": [
     "portfolio",

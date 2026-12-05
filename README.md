@@ -46,6 +46,10 @@ which is looked up through a small server function. You can host your own copy f
 | **Reliability** | Every method is replayed walk-forward on 91 assets since 2003 by `npm run eval`. The results sit next to each method in the app and in a Reliability tab; the method and full tables are in [EVALUATION.md](EVALUATION.md). |
 | **Correlation** | Diverging heatmap (optionally in cluster order), diversification ratio, effective number of holdings, and effective number of risk bets. |
 | **Data** | A bundled snapshot of 47 popular ETFs, stocks and crypto, with daily adjusted closes back to 2003, works offline. **Any other Yahoo Finance ticker** loads live through a tiny serverless function. You can also upload your own CSV. |
+| **Ticker search** | Suggestions by ticker or name from a bundled directory of about 9,000 symbols: US stocks and funds, the members of the main European and Japanese indexes in their home currency, 53 market indexes and large cryptocurrencies. |
+| **Broker import** | Turn a positions file from Fidelity, Schwab, Vanguard or Interactive Brokers, a Robinhood activity report, or any CSV with a ticker column into weights, with a preview that lists what was left out and why. The file never leaves the browser. |
+| **Currencies** | Pick a base currency and every price is converted with daily exchange rates, so a mix of US, European and Japanese holdings is measured the way an investor in that currency experiences it. |
+| **Data coverage** | Late starters, tickers that stopped trading, gaps and skipped holidays are named with what they cost instead of being trimmed silently. See [docs/DATA.md](docs/DATA.md). |
 | **Shareable** | The whole portfolio and its settings live in the URL hash, so you can send a link. |
 | **Export** | Download the daily account value, growth of the portfolio and benchmark, and both drawdowns as CSV for your own spreadsheets. |
 | **Light and dark** | Follows the system setting by default, with a System / Light / Dark switch that is remembered. Charts re-theme with the page. |
@@ -120,6 +124,11 @@ public/forward.js    forwards old "/#p=..." links to /app/
 src/core/            Pure TypeScript, framework-free, unit-tested
   stats.ts           mean/cov/quantiles, Ledoit-Wolf, power iteration, seeded RNG
   series.ts          date alignment, returns, CSV parsing
+  csv.ts             RFC 4180 reader and brokerage number formats
+  positions.ts       brokerage positions import and weights
+  fx.ts              currency conversion through daily USD rates
+  coverage.ts        what the price data covers and what alignment left out
+  search.ts          ticker search over the bundled symbol directory
   backtest.ts        rebalancing simulator with contributions and costs
   metrics.ts         risk and performance metrics, drawdowns, rolling CAGR
   optimize.ts        FISTA mean-variance solver, max-Sharpe, risk parity, capped-simplex projection
@@ -133,7 +142,8 @@ src/index.css        design tokens for both themes (Tailwind v4)
 server/yahoo.ts      shared fetcher and request handler used by both serverless adapters and the dev server
 api/history.ts       Vercel adapter
 functions/api/       Cloudflare Pages adapter
-scripts/fetch-data.ts  snapshot builder
+scripts/fetch-data.ts  snapshot builder (prices and the bundled exchange rates)
+scripts/symbols/       ticker directory builder (npm run symbols), sources in docs/DATA.md
 scripts/snapshot.ts    checks a refreshed snapshot must pass before it is written
 scripts/eval/          walk-forward evaluation harness (npm run eval), see EVALUATION.md
 src/data/evaluation/   its committed results, read by the Reliability tab

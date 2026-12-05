@@ -3,7 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Scatter, ScatterCh
 import type { AnalysisView as Analysis } from '../lib/analysis';
 import type { DendroNode } from '../core/hrp';
 import { dayToISO } from '../core/series';
-import { downsample, num, pct } from '../lib/format';
+import { downsample, num, pct, currencySymbol } from '../lib/format';
 import { usePalette, type ChartPalette } from '../lib/palette';
 import { Button, Card, ChartFigure, Legend, Notice, TooltipBox, ScrollX, edgeTick } from './ui';
 import { ReliabilityNote } from './Reliability';
@@ -275,7 +275,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
 
       <ReliabilityNote>{NOTES.optimizeBanner}</ReliabilityNote>
 
-      <Card title={`Your portfolio against ${sel.name}`} subtitle="Growth of $1 with the same rebalancing and costs. The vertical scale is logarithmic.">
+      <Card title={`Your portfolio against ${sel.name}`} subtitle={`Growth of ${currencySymbol()}1 with the same rebalancing and costs. The vertical scale is logarithmic.`}>
         <div className="mb-2">
           <Legend
             items={[
@@ -291,7 +291,7 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
               <>Pick another strategy in the table to compare it with your portfolio.</>
             ) : (
               <>
-                $1 grew to {num(curEnd)} in your portfolio and to {num(selEnd)} with {sel.name}. Its max drawdown was {pct(sel.metrics.maxDrawdown)} against your{' '}
+                {currencySymbol()}1 grew to {num(curEnd)} in your portfolio and to {num(selEnd)} with {sel.name}. Its max drawdown was {pct(sel.metrics.maxDrawdown)} against your{' '}
                 {pct(cur.metrics.maxDrawdown)}.
               </>
             )

@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, T
 import type { AnalysisView as Analysis } from '../lib/analysis';
 import { dayToISO } from '../core/series';
 import { mean, std } from '../core/stats';
-import { downsample, num, pct } from '../lib/format';
+import { downsample, num, pct, currencySymbol } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import type { RegimeSettings } from '../lib/state';
@@ -195,7 +195,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
         </section>
       </div>
 
-      <Card title={`${srcName[0].toUpperCase()}${srcName.slice(1)} coloured by detected regime`} subtitle="Growth of $1 on a log scale. The strip underneath shows how sure the model was on each day.">
+      <Card title={`${srcName[0].toUpperCase()}${srcName.slice(1)} coloured by detected regime`} subtitle={`Growth of ${currencySymbol()}1 on a log scale. The strip underneath shows how sure the model was on each day.`}>
         <div className="mb-2">
           <Legend items={res.regimes.map((r) => ({ color: color(r.name, r.id), label: r.name }))} />
         </div>
@@ -229,7 +229,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
                           title={dayToISO(label as number)}
                           rows={[
                             { color: color(r.name, r.id), label: 'Regime', value: r.name },
-                            { label: 'Growth of $1', value: `${num(p.v)}×` },
+                            { label: `Growth of ${currencySymbol()}1`, value: `${num(p.v)}×` },
                             ...res.regimes.map((x) => ({ label: `Chance of ${x.name.toLowerCase()}`, value: pct(p[`p${x.id}`], 0) })),
                           ]}
                         />

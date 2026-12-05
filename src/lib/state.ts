@@ -1,4 +1,5 @@
 import type { Rebalance } from '../core/backtest';
+import { BASE_CURRENCIES, type BaseCurrency } from '../core/fx';
 
 export interface Holding {
   symbol: string;
@@ -50,6 +51,8 @@ export interface AppState {
   regimes: RegimeSettings;
   /** Holdings that came from an uploaded CSV. Their prices are not in the link. */
   uploads: string[];
+  /** Currency every price is converted into before the analysis. */
+  base: BaseCurrency;
 }
 
 /** One ticker: starts with a letter, digit or ^, then letters, digits, dots, dashes or =. */
@@ -143,6 +146,7 @@ export const DEFAULT_STATE: AppState = {
   mc: { years: 20, sims: 2000, inflation: 2.5, goal: 250_000, start: null, monthly: null, model: 'calibrated' },
   regimes: { k: 3, window: 21, source: 'benchmark' },
   uploads: [],
+  base: 'USD',
 };
 
 /** Name of the preset these holdings match exactly, if any. */
@@ -169,6 +173,7 @@ export function encodeState(s: AppState): string {
   const uploads = s.uploads.filter((u) => s.holdings.some((h) => h.symbol === u));
   if (uploads.length) q.set('u', uploads.join(','));
   if (s.tab !== 'overview') q.set('tab', s.tab);
+  if (s.base !== 'USD') q.set('ccy', s.base);
   const mc = s.mc;
   const d = DEFAULT_STATE.mc;
   if (mc.years !== d.years) q.set('y', String(mc.years));
@@ -267,6 +272,13 @@ export function decodeStateWithNotes(hash: string): Decoded {
   const cov = q.get('cov');
   s.covMethod = cov === 'sample' || cov === 'ewma' ? cov : 'ledoit-wolf';
   s.maxWeight = num('cap', LIMITS.maxWeight, 100, 'the max weight');
+
+  const ccy = q.get('ccy');
+  if (ccy != null) {
+    const c = ccy.trim().toUpperCase();
+    if ((BASE_CURRENCIES as readonly string[]).includes(c)) s.base = c as BaseCurrency;
+    else notes.push(`The link asked for ${ccy.slice(0, 8)} as the base currency, which Riskope does not offer, so US dollars are used.`);
+  }
 
   const tab = q.get('tab');
   if (tab && (TAB_KEYS as string[]).includes(tab)) s.tab = tab as Tab;

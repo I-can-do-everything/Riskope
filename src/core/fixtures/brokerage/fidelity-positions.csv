@@ -1,0 +1,17 @@
+Account Number,Account Name,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z12345678,Individual,SPAXX**,HELD IN MONEY MARKET,,,,$2450.18,,,,,4.12%,,,Cash,
+Z12345678,Individual,FXAIX,FIDELITY 500 INDEX FUND,120.512,$214.33,+$1.02,$25829.34,+$122.92,+0.48%,+$6103.21,+30.94%,43.40%,$19726.13,$163.69,Cash,
+Z12345678,Individual,AAPL,APPLE INC,35,$231.60,-$0.84,$8106.00,-$29.40,-0.36%,+$3512.40,+76.46%,13.62%,$4593.60,$131.25,Margin,
+Z12345678,Individual,BRK.B,BERKSHIRE HATHAWAY INC COM USD0.0033 CLASS B,10,$471.20,+$2.10,$4712.00,+$21.00,+0.45%,+$1022.00,+27.70%,7.92%,$3690.00,$369.00,Margin,
+Z12345678,Individual, -AAPL270115C250,AAPL JAN 15 2027 $250 CALL,1,$12.40,+$0.35,$1240.00,+$35.00,+2.90%,+$190.00,+18.09%,2.08%,$1050.00,$10.50,Margin,
+Z12345678,Individual,Pending Activity,,,,,-$310.00,,,,,,,,,
+X87654321,ROTH IRA,FZFXX**,HELD IN MONEY MARKET,,,,$1005.22,,,,,5.11%,,,Cash,
+X87654321,ROTH IRA,VXUS,VANGUARD STAR FDS VG TL INTL STK F,150,$66.12,+$0.21,$9918.00,+$31.50,+0.32%,+$1468.00,+17.37%,50.41%,$8450.00,$56.33,Cash,
+X87654321,ROTH IRA,AAPL,APPLE INC,10,$231.60,-$0.84,$2316.00,-$8.40,-0.36%,+$716.00,+44.75%,11.77%,$1600.00,$160.00,Cash,
+X87654321,ROTH IRA,912797LN5,UNITED STATES TREAS BILLS 0.00000% 03/26/2027,5000,$98.712,,$4935.60,,,,,25.08%,$4890.00,$97.80,Cash,
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution. The spreadsheet is provided for informational purposes only, and is not intended to provide advice, nor should it be construed as an offer to sell, a solicitation of an offer to buy or a recommendation for any security or insurance product by Fidelity or any third party."
+
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917. Custody and other services provided by National Financial Services LLC (NFS). Both are Fidelity Investment companies and members SIPC, NYSE."
+
+"Date downloaded Dec-05-2026 3:12 p.m ET"

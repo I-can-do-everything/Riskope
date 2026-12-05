@@ -8,6 +8,7 @@ import { compactMoney, downsample, money, num, pct, signedPct } from '../lib/for
 import { usePalette } from '../lib/palette';
 import { Button, Card, ChartFigure, Kpi, Legend, Segmented, TooltipBox, ScrollX, edgeTick } from './ui';
 import { downloadText, resultsCsv } from '../lib/export';
+import { DataCoverageCard } from './DataCoverage';
 
 const yearTick = (d: number) => dayToISO(d).slice(0, 4);
 const yearEdgeTick = edgeTick(yearTick);
@@ -311,6 +312,8 @@ export const Overview = memo(function Overview({ a, initial, monthly }: { a: Ana
       >
         <MetricsTable a={a} />
       </Card>
+
+      <DataCoverageCard coverage={a.coverage} base={a.base} />
     </div>
   );
 });

@@ -69,6 +69,13 @@ const UNIVERSE: { s: string; n: string; k: string }[] = [
   { s: 'ETH-USD', n: 'Ethereum', k: 'Crypto' },
 ];
 
+/**
+ * Exchange rates bundled for the base-currency setting, as dollars per unit
+ * (Yahoo's "<CODE>USD=X"). Other currencies are fetched live when needed.
+ * Written to public/data/fx/<CODE>.json.
+ */
+const BUNDLED_FX = ['EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD'];
+
 const START_DAY = Math.floor(Date.UTC(2003, 0, 1) / 86400000);
 const TODAY = Math.floor(Date.now() / 86400000);
 const outDir = join(import.meta.dirname, '..', 'public', 'data');
@@ -95,14 +102,26 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const results = new Map<string, string[] | Error>();
 const fresh = new Map<string, { symbol: string; name: string; currency: string; d: number[]; c: number[] }>();
 
-for (const u of UNIVERSE) {
+const fxDir = join(outDir, 'fx');
+const fxUniverse = BUNDLED_FX.map((code) => ({ s: `${code}USD=X`, n: `US dollars per ${code}`, k: 'FX' }));
+const fxPrev = new Map<string, { from: number; to: number }>();
+for (const f of fxUniverse) {
+  try {
+    const old = JSON.parse(readFileSync(join(fxDir, `${f.s.slice(0, 3)}.json`), 'utf8')) as { d: number[] };
+    fxPrev.set(f.s, { from: old.d[0], to: old.d[old.d.length - 1] });
+  } catch {
+    // first run: nothing to compare against
+  }
+}
+
+for (const u of [...UNIVERSE, ...fxUniverse]) {
   let lastError: Error | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const h = await fetchYahooHistory(u.s);
       const keep = h.d.map((day, i) => [day, h.c[i]] as const).filter(([day]) => day >= START_DAY);
       const data = { symbol: u.s, name: u.n, currency: h.currency, d: keep.map((x) => x[0]), c: keep.map((x) => x[1]) };
-      const problems = validateSeries(data, TODAY, previous(u.s, prevIndex));
+      const problems = validateSeries(data, TODAY, u.k === 'FX' ? fxPrev.get(u.s) : previous(u.s, prevIndex));
       results.set(u.s, problems);
       if (!problems.length) fresh.set(u.s, data);
       console.log(`${problems.length ? '✗' : '✓'} ${u.s.padEnd(8)} ${data.d.length} bars${problems.length ? ` (${problems.join('; ')})` : ''}`);
@@ -121,11 +140,11 @@ for (const u of UNIVERSE) {
 }
 
 const failures = checkSnapshot(
-  UNIVERSE.map((u) => u.s),
+  [...UNIVERSE, ...fxUniverse].map((u) => u.s),
   results,
 );
 if (failures.length) {
-  console.error(`\nRefusing to write the snapshot: ${failures.length} of ${UNIVERSE.length} symbols failed.\n  ${failures.join('\n  ')}`);
+  console.error(`\nRefusing to write the snapshot: ${failures.length} of ${UNIVERSE.length + fxUniverse.length} symbols failed.\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
 
@@ -135,5 +154,7 @@ const index = UNIVERSE.map((u) => {
   writeFileSync(join(outDir, `${u.s}.json`), JSON.stringify(data));
   return { ...u, from: data.d[0], to: data.d[data.d.length - 1] };
 });
+mkdirSync(fxDir, { recursive: true });
+for (const f of fxUniverse) writeFileSync(join(fxDir, `${f.s.slice(0, 3)}.json`), JSON.stringify(fresh.get(f.s)!));
 writeFileSync(join(outDir, 'index.json'), JSON.stringify({ updated: new Date().toISOString().slice(0, 10), assets: index }));
 console.log(`Wrote ${index.length} assets.`);

@@ -1,0 +1,5 @@
+"ClientAccountID","CurrencyPrimary","AssetClass","Symbol","Description","ListingExchange","Quantity","MarkPrice","PositionValue","FXRateToBase"
+"U1234567","USD","STK","AAPL","APPLE INC","NASDAQ","40","231.6","9264","1"
+"U1234567","CHF","STK","NESN","NESTLE SA-REG","EBS","30","84.2","2526","1.1302"
+"U1234567","JPY","STK","7203","TOYOTA MOTOR CORP","TSEJ","100","2890","289000","0.00668"
+"U1234567","USD","OPT","AAPL  270115C00250000","AAPL 15JAN27 250 C","CBOE","1","12.4","1240","1"

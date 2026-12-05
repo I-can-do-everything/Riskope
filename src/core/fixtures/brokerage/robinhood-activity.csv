@@ -1,0 +1,21 @@
+"Activity Date","Process Date","Settle Date","Instrument","Description","Trans Code","Quantity","Price","Amount"
+"12/01/2026","12/01/2026","12/02/2026","VOO","Vanguard S&P 500 ETF
+CUSIP: 922908363","Buy","2.5","$560.10","($1,400.25)"
+"11/15/2026","11/15/2026","11/15/2026","AAPL","Cash Div: R/D 2026-11-11 P/D 2026-11-14 - 10 shares at 0.26","CDIV","","","$2.60"
+"10/03/2026","10/03/2026","10/06/2026","TSLA","Tesla
+CUSIP: 88160R101","Sell","5","$250.00","$1,250.00"
+"09/03/2026","09/03/2026","09/05/2026","TSLA","Tesla
+CUSIP: 88160R101","Buy","5","$231.10","($1,155.50)"
+"08/01/2026","08/01/2026","08/04/2026","AAPL","Apple
+CUSIP: 037833100","Buy","10","$212.40","($2,124.00)"
+"07/01/2026","07/01/2026","07/01/2026","NVDA","NVIDIA
+CUSIP: 67066G104","SPL","9","",""
+"06/01/2026","06/01/2026","06/03/2026","NVDA","NVIDIA
+CUSIP: 67066G104","Buy","1","$1,120.00","($1,120.00)"
+"05/01/2026","05/01/2026","05/01/2026","","ACH Deposit","ACH","","","$5,000.00"
+"04/01/2026","04/01/2026","04/01/2026","SCHD","Schwab US Dividend Equity ETF
+CUSIP: 808524797","ACATI","20","",""
+"03/02/2026","03/02/2026","03/02/2026","AAPL","Apple
+CUSIP: 037833100","SLIP","0.0102","",""
+""
+"","","","","","","","","The data provided is for informational purposes only. Please consult a professional tax service or personal tax advisor if you need instructions on how to calculate cost basis or questions regarding your specific tax situation. Reminder: This data does not include Robinhood Crypto or Robinhood Spending activity, and should not be used for tax reporting purposes."

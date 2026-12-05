@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { AnalysisView as Analysis } from '../lib/analysis';
-import { compactMoney, money, pct } from '../lib/format';
+import { compactMoney, currencySymbol, money, pct } from '../lib/format';
 import { useComputed } from '../lib/compute';
 import { usePalette } from '../lib/palette';
 import { LIMITS, SIM_COUNTS, type McSettings } from '../lib/state';
@@ -100,7 +100,7 @@ export const MonteCarlo = memo(function MonteCarlo({
     <div className="space-y-4">
       <Card
         title="Simulation inputs"
-        subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's dollars."
+        subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's money."
         right={
           <Segmented<McSettings['model']>
             label="Simulation model"
@@ -118,7 +118,7 @@ export const MonteCarlo = memo(function MonteCarlo({
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={years} min={LIMITS.mcYears[0]} max={LIMITS.mcYears[1]} onChange={(v) => set({ years: Math.round(v) })} />}
           </Field>
           <Field
-            label="Starting amount ($)"
+            label={`Starting amount (${currencySymbol()})`}
             help={
               settings.start == null ? (
                 'Same as the sidebar.'
@@ -132,8 +132,8 @@ export const MonteCarlo = memo(function MonteCarlo({
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={start} min={LIMITS.mcStart[0]} max={LIMITS.mcStart[1]} step={1000} onChange={(v) => set({ start: v })} />}
           </Field>
           <Field
-            label="Monthly amount ($)"
-            hint="Added each month. Use a negative number to model withdrawals, for example -2000 to take out $2,000 a month."
+            label={`Monthly amount (${currencySymbol()})`}
+            hint={`Added each month. Use a negative number to model withdrawals, for example -2000 to take out ${money(2000)} a month.`}
             help={
               settings.monthly == null ? (
                 'Same as the sidebar.'
@@ -146,10 +146,10 @@ export const MonteCarlo = memo(function MonteCarlo({
           >
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={contrib} min={LIMITS.mcMonthly[0]} max={LIMITS.mcMonthly[1]} step={100} onChange={(v) => set({ monthly: v })} />}
           </Field>
-          <Field label="Inflation (%)" hint="Used to express every result in today's dollars." help="-5 to 20.">
+          <Field label="Inflation (%)" hint="Used to express every result in today's money." help="-5 to 20.">
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={inflation} min={LIMITS.mcInflation[0]} max={LIMITS.mcInflation[1]} step={0.25} onChange={(v) => set({ inflation: v })} />}
           </Field>
-          <Field label="Goal ($)">
+          <Field label={`Goal (${currencySymbol()})`}>
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={target} min={LIMITS.mcGoal[0]} max={LIMITS.mcGoal[1]} step={10000} onChange={(v) => set({ goal: v })} />}
           </Field>
           <Field label="Simulations" hint="More paths give steadier percentiles but take longer. 2,000 is plenty for most questions.">
@@ -224,7 +224,7 @@ export const MonteCarlo = memo(function MonteCarlo({
               }
             />
             <Kpi label="Bad case (5th percentile)" value={money(res.percentiles.p5[last])} sub="One path in 20 ends lower than this." />
-            <Kpi label={`Chance of reaching ${compactMoney(shownTarget)}`} value={pct(res.probTarget, 0)} sub="Measured in today's dollars." />
+            <Kpi label={`Chance of reaching ${compactMoney(shownTarget)}`} value={pct(res.probTarget, 0)} sub="Measured in today's money." />
             {shownMonthly < 0 ? (
               <Kpi
                 label="Chance the money runs out"
@@ -239,14 +239,14 @@ export const MonteCarlo = memo(function MonteCarlo({
             ) : (
               <Kpi
                 label="Chance of a real loss"
-                hint="The share of paths that end below the total you put in, with both measured in today's dollars."
+                hint="The share of paths that end below the total you put in, with both measured in today's money."
                 value={pct(res.probLoss, 0)}
                 sub={`The median path's worst drawdown is ${pct(res.worstDrawdownMedian, 0)}.`}
               />
             )}
           </div>
 
-          <Card title="Projected value in today's dollars">
+          <Card title="Projected value in today's money">
             <div className="mb-2">
               <Legend
                 items={[
@@ -267,7 +267,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                   backtest{res.adjustment ? ', re-centred and re-scaled as described above' : ''}, which it will not exactly do.
                 </>
               }
-              table={{ caption: "Simulated value percentiles in today's dollars", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}
+              table={{ caption: "Simulated value percentiles in today's money", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}
             >
               <ResponsiveContainer>
                 <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>

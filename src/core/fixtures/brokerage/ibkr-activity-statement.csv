@@ -1,0 +1,33 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Interactive Brokers LLC
+Statement,Data,BrokerAddress,"Two Pickwick Plaza, Greenwich, CT 06830"
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"January 1, 2026 - December 4, 2026"
+Statement,Data,WhenGenerated,"2026-12-05, 09:14:22 EST"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Name,Account Holder
+Account Information,Data,Account,U1234567
+Account Information,Data,Base Currency,USD
+Net Asset Value,Header,Asset Class,Prior Total,Current Long,Current Short,Current Total,Change
+Net Asset Value,Data,Cash ,4120.55,3890.12,0,3890.12,-230.43
+Net Asset Value,Data,Stock,31012.4,37950.6,0,37950.6,6938.2
+Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code
+Open Positions,Data,Summary,Stocks,EUR,SAP,20,1,180.5,3610,251.3,5026,1416,
+Open Positions,Total,,Stocks,EUR,,,,,3610,,5026,1416,
+Open Positions,Data,Summary,Stocks,GBP,VUSA,100,1,70.12,7012,98.45,9845,2833,
+Open Positions,Total,,Stocks,GBP,,,,,7012,,9845,2833,
+Open Positions,Data,Summary,Stocks,USD,BRK B,5,1,402.1,2010.5,471.2,2356,345.5,
+Open Positions,Data,Summary,Stocks,USD,VTI,50,1,230,11500,331.2,16560,5060,
+Open Positions,Total,,Stocks,USD,,,,,13510.5,,18916,5405.5,
+Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code
+Open Positions,Data,Summary,Equity and Index Options,USD,SPY 15JAN27 600 P,-1,100,4.5,-450,3.1,-310,140,
+Open Positions,Total,,Equity and Index Options,USD,,,,,-450,,-310,140,
+Forex Balances,Header,Asset Category,Currency,Description,Quantity,Cost Price,Cost Basis in USD,Close Price,Value in USD,Unrealized P/L in USD,Code
+Forex Balances,Data,Forex,USD,USD,3890.12,,-3890.12,1,3890.12,0,
+Financial Instrument Information,Header,Asset Category,Symbol,Description,Conid,Security ID,Listing Exch,Multiplier,Type,Code
+Financial Instrument Information,Data,Stocks,BRK B,BERKSHIRE HATHAWAY INC-CL B,72063691,US0846707026,NYSE,1,COMMON,
+Financial Instrument Information,Data,Stocks,SAP,SAP SE,14204,DE0007164600,IBIS,1,COMMON,
+Financial Instrument Information,Data,Stocks,VTI,VANGUARD TOTAL STOCK MKT ETF,12340038,US9229087690,ARCA,1,ETF,
+Financial Instrument Information,Data,Stocks,VUSA,VANGUARD S&P 500 UCITS ETF,128831206,IE00B3XXRP09,LSEETF,1,ETF,
+Codes,Header,Code,Meaning,Code,Meaning
+Codes,Data,A,Assignment,,

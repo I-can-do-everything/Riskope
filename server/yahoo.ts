@@ -8,6 +8,8 @@ export interface PriceHistory {
   symbol: string;
   name: string;
   currency: string;
+  /** Yahoo instrument type, such as EQUITY, ETF, INDEX, CRYPTOCURRENCY or CURRENCY. */
+  type?: string;
   /** Days since 1970-01-01 (UTC) for each bar. */
   d: number[];
   /** Split- and dividend-adjusted close. */
@@ -80,6 +82,7 @@ export async function fetchYahooHistory(rawSymbol: string): Promise<PriceHistory
     symbol: String(result.meta?.symbol ?? symbol).toUpperCase(),
     name: result.meta?.longName ?? result.meta?.shortName ?? symbol,
     currency: result.meta?.currency ?? 'USD',
+    type: typeof result.meta?.instrumentType === 'string' ? result.meta.instrumentType : undefined,
     d,
     c,
   };

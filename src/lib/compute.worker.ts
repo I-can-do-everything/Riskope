@@ -23,8 +23,8 @@ ctx.onmessage = (e) => {
 };
 
 function run(kind: ComputeRequest['kind'], payload: any) {
-  if (kind === 'analyze') return toView(analyze(payload.series, payload.state));
+  if (kind === 'analyze') return toView(analyze(payload.series, payload.state, payload));
   if (kind === 'regimes') return detectRegimes(payload.returns, payload.k, payload.window);
-  if (kind === 'csv') return parsePriceCsv(payload.text, payload.symbol);
+  if (kind === 'csv') return { ...parsePriceCsv(payload.text, payload.symbol), currency: payload.currency ?? 'USD' };
   return monteCarlo(payload);
 }

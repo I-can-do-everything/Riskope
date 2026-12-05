@@ -13,14 +13,34 @@ export const signedPct = (x: number | null | undefined, digits = 1) =>
 export const num = (x: number | null | undefined, digits = 2) =>
   x == null || !Number.isFinite(x) ? '—' : fixed(x, digits);
 
-const usd0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-/** Whole dollars; anything that rounds to zero shows as $0, never -$0. */
-export const money = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '—' : usd0.format(Math.abs(x) < 0.5 ? 0 : x));
+/*
+ * Amounts follow the base currency the user picked. The app sets it once per render
+ * (setMoneyCurrency) before any amount is formatted, so every view agrees.
+ */
+let moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+let moneySymbol = '$';
+
+export function setMoneyCurrency(code: string) {
+  if (moneyFmt.resolvedOptions().currency === code) return;
+  try {
+    moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    moneySymbol = moneyFmt.formatToParts(0).find((p) => p.type === 'currency')?.value ?? code;
+  } catch {
+    // an unknown code keeps the previous format
+  }
+}
+
+/** The symbol of the current money currency, such as $, € or CHF. */
+export const currencySymbol = () => moneySymbol;
+
+/** Whole units; anything that rounds to zero shows as 0, never -0. */
+export const money = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '—' : moneyFmt.format(Math.abs(x) < 0.5 ? 0 : x));
 
 export const compactMoney = (x: number) => {
   const sign = x < 0 && Math.abs(x) >= 0.5 ? '-' : '';
   const a = Math.abs(x);
-  return a >= 1e6 ? `${sign}$${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}$${(a / 1e3).toFixed(0)}k` : `${sign}$${a.toFixed(0)}`;
+  const sym = moneySymbol.length > 1 ? `${moneySymbol} ` : moneySymbol;
+  return a >= 1e6 ? `${sign}${sym}${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sign}${sym}${(a / 1e3).toFixed(0)}k` : `${sign}${sym}${a.toFixed(0)}`;
 };
 
 /** Keep at most `max` evenly spaced points (always includes the last). */
