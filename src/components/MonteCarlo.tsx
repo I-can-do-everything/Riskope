@@ -1,124 +1,274 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { Analysis } from '../lib/analysis';
-import { monteCarlo } from '../core/montecarlo';
+import type { AnalysisView as Analysis } from '../lib/analysis';
 import { compactMoney, money, pct } from '../lib/format';
-import { Card, Field, Kpi, Legend, SERIES, TooltipBox, inputCls } from './ui';
+import { useComputed } from '../lib/compute';
+import { usePalette } from '../lib/palette';
+import { LIMITS, SIM_COUNTS, type McSettings } from '../lib/state';
+import { Card, CardSkeleton, ChartFigure, Field, Kpi, Legend, Notice, NumInput, Skeleton, TooltipBox, inputCls } from './ui';
 
-export function MonteCarlo({ a, initial, monthly }: { a: Analysis; initial: number; monthly: number }) {
-  const [years, setYears] = useState(20);
-  const [sims, setSims] = useState(2000);
-  const [start, setStart] = useState(initial);
-  const [contrib, setContrib] = useState(monthly || 500);
-  const [inflation, setInflation] = useState(2.5);
-  const [target, setTarget] = useState(250_000);
+const yearsText = (y: number) => `${y} ${y === 1 ? 'year' : 'years'}`;
 
-  const res = useMemo(
-    () =>
-      monteCarlo({
-        returns: a.portfolio.returns,
-        years,
-        sims,
-        initial: start,
-        monthlyContribution: contrib,
-        inflation: inflation / 100,
-        target,
-        seed: 42,
-      }),
+/**
+ * Settings live in the app state (and the link), so they survive tab switches and reloads.
+ * The amounts follow the sidebar until the user types a different one here.
+ */
+export const MonteCarlo = memo(function MonteCarlo({
+  a,
+  sidebarInitial,
+  sidebarMonthly,
+  settings,
+  onChange,
+}: {
+  a: Analysis;
+  sidebarInitial: number;
+  sidebarMonthly: number;
+  settings: McSettings;
+  onChange: (s: McSettings) => void;
+}) {
+  const C = usePalette();
+  const S = C.series[0];
+  const { years, sims, inflation, goal: target } = settings;
+  const start = settings.start ?? sidebarInitial;
+  const contrib = settings.monthly ?? sidebarMonthly;
+  const set = (patch: Partial<McSettings>) => onChange({ ...settings, ...patch });
+
+  const input = useMemo(
+    () => ({
+      returns: a.portfolio.returns,
+      years,
+      sims,
+      initial: start,
+      monthlyContribution: contrib,
+      inflation: inflation / 100,
+      target,
+      seed: 42,
+    }),
     [a, years, sims, start, contrib, inflation, target],
   );
+  const job = useComputed('montecarlo', input, 250);
+  const res = job.data;
 
-  const data = res.months
-    .filter((m) => m % 3 === 0 || m === res.months.length - 1)
-    .map((m) => ({
-      m,
-      band90: [res.percentiles.p5[m], res.percentiles.p95[m]],
-      band50: [res.percentiles.p25[m], res.percentiles.p75[m]],
-      p5: res.percentiles.p5[m],
-      p25: res.percentiles.p25[m],
-      p50: res.percentiles.p50[m],
-      p75: res.percentiles.p75[m],
-      p95: res.percentiles.p95[m],
-      inv: res.invested[m],
-    }));
-  const last = res.months.length - 1;
+  const data = useMemo(
+    () =>
+      res
+        ? res.months
+            .filter((m) => m % 3 === 0 || m === res.months.length - 1)
+            .map((m) => ({
+              m,
+              band90: [res.percentiles.p5[m], res.percentiles.p95[m]],
+              band50: [res.percentiles.p25[m], res.percentiles.p75[m]],
+              p5: res.percentiles.p5[m],
+              p25: res.percentiles.p25[m],
+              p50: res.percentiles.p50[m],
+              p75: res.percentiles.p75[m],
+              p95: res.percentiles.p95[m],
+              inv: res.invested[m],
+            }))
+        : [],
+    [res],
+  );
+  const shownYears = job.input?.years ?? years;
+  const shownTarget = job.input?.target ?? target;
+  const step = Math.ceil(shownYears / 10);
+  const ticks = Array.from({ length: Math.floor(shownYears / step) + 1 }, (_, i) => i * step * 12);
+  const shownMonthly = job.input?.monthlyContribution ?? contrib;
+  const tableRows = useMemo(() => {
+    if (!res) return [];
+    const every = shownYears <= 10 ? 1 : 5;
+    const out: string[][] = [];
+    for (let y = every; y <= shownYears; y += every) {
+      const m = y * 12;
+      out.push([`Year ${y}`, money(res.percentiles.p5[m]), money(res.percentiles.p25[m]), money(res.percentiles.p50[m]), money(res.percentiles.p75[m]), money(res.percentiles.p95[m])]);
+    }
+    if (shownYears % every) {
+      const m = shownYears * 12;
+      out.push([`Year ${shownYears}`, money(res.percentiles.p5[m]), money(res.percentiles.p25[m]), money(res.percentiles.p50[m]), money(res.percentiles.p75[m]), money(res.percentiles.p95[m])]);
+    }
+    return out;
+  }, [res, shownYears]);
+
+  const last = res ? res.months.length - 1 : 0;
+  const band50 = `color-mix(in srgb, ${S} 26%, transparent)`;
+  const band90 = `color-mix(in srgb, ${S} 12%, transparent)`;
 
   return (
     <div className="space-y-4">
-      <Card title="Simulation inputs" subtitle="Stationary block bootstrap of your portfolio's real daily returns. Keeps crashes, fat tails and volatility clustering.">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-          <Field label="Years">
-            <input type="number" className={inputCls} value={years} min={1} max={60} onChange={(e) => setYears(Math.min(60, Math.max(1, +e.target.value)))} />
-          </Field>
-          <Field label="Start $">
-            <input type="number" className={inputCls} value={start} min={0} onChange={(e) => setStart(Math.max(0, +e.target.value))} />
-          </Field>
-          <Field label="Monthly $">
-            <input type="number" className={inputCls} value={contrib} onChange={(e) => setContrib(+e.target.value)} />
-          </Field>
-          <Field label="Inflation %" hint="Results are shown in today's dollars.">
-            <input type="number" step={0.25} className={inputCls} value={inflation} onChange={(e) => setInflation(+e.target.value)} />
-          </Field>
-          <Field label="Goal $">
-            <input type="number" className={inputCls} value={target} min={0} onChange={(e) => setTarget(Math.max(0, +e.target.value))} />
-          </Field>
-          <Field label="Simulations">
-            <select className={inputCls} value={sims} onChange={(e) => setSims(+e.target.value)}>
-              {[500, 1000, 2000, 5000].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Median outcome" value={money(res.percentiles.p50[last])} sub={`${money(res.investedNominal)} contributed (nominal)`} />
-        <Kpi label="Bad case (5th pct)" value={money(res.percentiles.p5[last])} sub="1 in 20 paths end lower" />
-        <Kpi label={`Chance of reaching ${compactMoney(target)}`} value={pct(res.probTarget, 0)} tone={(res.probTarget ?? 0) >= 0.5 ? 'good' : 'bad'} sub="in today's dollars" />
-        <Kpi label="Chance of a real loss" hint="Ending value, in today's dollars, below what you contributed in today's dollars." value={pct(res.probLoss, 0)} sub={`Median worst drawdown ${pct(res.worstDrawdownMedian, 0)}`} tone={res.probLoss < 0.1 ? 'good' : 'bad'} />
-      </div>
-
       <Card
-        title="Projected portfolio value (inflation-adjusted)"
-        right={<Legend items={[{ color: SERIES[0], label: 'Median' }, { color: '#338ced66', label: '25–75th pct' }, { color: '#338ced26', label: '5–95th pct' }, { color: '#9c9c9c', label: "Contributed (today's $)", dashed: true }]} />}
+        title="Simulation inputs"
+        subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's dollars."
       >
-        <div className="h-80">
-          <ResponsiveContainer>
-            <ComposedChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="m" type="number" domain={[0, 'dataMax']} tickFormatter={(m) => `Y${Math.round(m / 12)}`} ticks={Array.from({ length: Math.floor(years / Math.ceil(years / 10)) + 1 }, (_, i) => i * Math.ceil(years / 10) * 12)} />
-              <YAxis tickFormatter={compactMoney} width={56} />
-              <Tooltip
-                content={({ active, payload, label }) => {
-                  const p = payload?.[0]?.payload;
-                  if (!active || !p) return null;
-                  return (
-                    <TooltipBox
-                      title={`Year ${((label as number) / 12).toFixed(1)}`}
-                      rows={[
-                        { label: '95th pct', value: money(p.p95) },
-                        { label: '75th pct', value: money(p.p75) },
-                        { color: SERIES[0], label: 'Median', value: money(p.p50) },
-                        { label: '25th pct', value: money(p.p25) },
-                        { label: '5th pct', value: money(p.p5) },
-                        { label: 'Contributed (today\'s $)', value: money(p.inv) },
-                      ]}
-                    />
-                  );
-                }}
-              />
-              <Area dataKey="band90" stroke="none" fill={SERIES[0]} fillOpacity={0.15} isAnimationActive={false} />
-              <Area dataKey="band50" stroke="none" fill={SERIES[0]} fillOpacity={0.35} isAnimationActive={false} />
-              <Line dataKey="p50" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
-              <Line dataKey="inv" stroke="#9c9c9c" strokeDasharray="4 3" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-            </ComposedChart>
-          </ResponsiveContainer>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Field label="Years" help="1 to 60.">
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={years} min={LIMITS.mcYears[0]} max={LIMITS.mcYears[1]} onChange={(v) => set({ years: Math.round(v) })} />}
+          </Field>
+          <Field
+            label="Starting amount ($)"
+            help={
+              settings.start == null ? (
+                'Same as the sidebar.'
+              ) : (
+                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => set({ start: null })}>
+                  Use the sidebar's {money(sidebarInitial)}
+                </button>
+              )
+            }
+          >
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={start} min={LIMITS.mcStart[0]} max={LIMITS.mcStart[1]} step={1000} onChange={(v) => set({ start: v })} />}
+          </Field>
+          <Field
+            label="Monthly amount ($)"
+            hint="Added each month. Use a negative number to model withdrawals, for example -2000 to take out $2,000 a month."
+            help={
+              settings.monthly == null ? (
+                'Same as the sidebar.'
+              ) : (
+                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => set({ monthly: null })}>
+                  Use the sidebar's {money(sidebarMonthly)}
+                </button>
+              )
+            }
+          >
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={contrib} min={LIMITS.mcMonthly[0]} max={LIMITS.mcMonthly[1]} step={100} onChange={(v) => set({ monthly: v })} />}
+          </Field>
+          <Field label="Inflation (%)" hint="Used to express every result in today's dollars." help="-5 to 20.">
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={inflation} min={LIMITS.mcInflation[0]} max={LIMITS.mcInflation[1]} step={0.25} onChange={(v) => set({ inflation: v })} />}
+          </Field>
+          <Field label="Goal ($)">
+            {(id) => <NumInput id={id} className={`${inputCls} num`} value={target} min={LIMITS.mcGoal[0]} max={LIMITS.mcGoal[1]} step={10000} onChange={(v) => set({ goal: v })} />}
+          </Field>
+          <Field label="Simulations" hint="More paths give steadier percentiles but take longer. 2,000 is plenty for most questions.">
+            {(id) => (
+              <select id={id} className={inputCls} value={sims} onChange={(e) => set({ sims: +e.target.value })}>
+                {SIM_COUNTS.map((s) => (
+                  <option key={s} value={s}>
+                    {s.toLocaleString()}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         </div>
-        <p className="mt-2 text-[11px] text-ink-3">
-          Based on {a.portfolio.returns.length.toLocaleString()} historical daily returns. The future may differ from the past. Not investment advice.
+        <p role="status" className="mt-3 h-5 text-xs text-ink-2">
+          {job.pending ? `Running ${sims.toLocaleString()} simulations…` : res ? `${(job.input?.sims ?? sims).toLocaleString()} simulations done.` : ''}
         </p>
       </Card>
+
+      {job.error && !job.pending && (
+        <div role="alert">
+          <Notice tone="error" title="The simulation could not run">
+            {job.error}
+          </Notice>
+        </div>
+      )}
+
+      {!res && !job.error && (
+        <div className="space-y-4" aria-hidden>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="rounded-lg border border-line bg-surface px-4 py-3">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="mt-2 h-7 w-28" />
+                <Skeleton className="mt-2 h-3 w-32" />
+              </div>
+            ))}
+          </div>
+          <CardSkeleton height="h-80" />
+        </div>
+      )}
+
+      {res && (
+        <div className={`space-y-4 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <Kpi
+              label="Median outcome"
+              value={money(res.percentiles.p50[last])}
+              sub={
+                shownMonthly < 0
+                  ? `Half the paths end above this, after withdrawing ${money(-shownMonthly)} a month.`
+                  : `Half the paths end above this. You put in ${money(res.investedNominal)} before inflation.`
+              }
+            />
+            <Kpi label="Bad case (5th percentile)" value={money(res.percentiles.p5[last])} sub="One path in 20 ends lower than this." />
+            <Kpi label={`Chance of reaching ${compactMoney(shownTarget)}`} value={pct(res.probTarget, 0)} sub="Measured in today's dollars." />
+            {shownMonthly < 0 ? (
+              <Kpi
+                label="Chance the money runs out"
+                hint="The share of paths in which the withdrawals use up the whole balance before the end of the horizon. A balance never goes below zero; once empty it stays empty."
+                value={pct(res.probDepleted, 0)}
+                sub={
+                  res.medianDepletionMonth != null
+                    ? `When it does, the median path runs dry after ${yearsText(Math.round((res.medianDepletionMonth / 12) * 10) / 10)}.`
+                    : `No path runs out within ${yearsText(shownYears)}.`
+                }
+              />
+            ) : (
+              <Kpi
+                label="Chance of a real loss"
+                hint="The share of paths that end below the total you put in, with both measured in today's dollars."
+                value={pct(res.probLoss, 0)}
+                sub={`The median path's worst drawdown is ${pct(res.worstDrawdownMedian, 0)}.`}
+              />
+            )}
+          </div>
+
+          <Card title="Projected value in today's dollars">
+            <div className="mb-2">
+              <Legend
+                items={[
+                  { color: S, label: 'Median path' },
+                  { color: band50, label: 'Middle half of paths (25th to 75th)', kind: 'box' },
+                  { color: band90, label: '90% of paths (5th to 95th)', kind: 'box' },
+                  // with withdrawals the running total of money put in turns negative, which is not a useful reference line
+                  ...(shownMonthly >= 0 ? [{ color: C.ink2, label: "Money put in (today's $)", dashed: true }] : []),
+                ]}
+              />
+            </div>
+            <ChartFigure
+              heightClass="h-80"
+              summary={
+                <>
+                  After {yearsText(shownYears)} the median path reaches {money(res.percentiles.p50[last])}, and 90% of paths end between {money(res.percentiles.p5[last])} and{' '}
+                  {money(res.percentiles.p95[last])}. This assumes the future draws from the same {a.portfolio.returns.length.toLocaleString()} daily returns as the
+                  backtest, which it will not exactly do.
+                </>
+              }
+              table={{ caption: "Simulated value percentiles in today's dollars", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}
+            >
+              <ResponsiveContainer>
+                <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="m" type="number" domain={[0, 'dataMax']} tickFormatter={(m) => `Y${Math.round(m / 12)}`} ticks={ticks} />
+                  <YAxis tickFormatter={compactMoney} width={52} domain={[0, 'auto']} />
+                  <Tooltip
+                    content={({ active, payload, label }) => {
+                      const p = payload?.[0]?.payload;
+                      if (!active || !p) return null;
+                      return (
+                        <TooltipBox
+                          title={`Year ${((label as number) / 12).toFixed(1)}`}
+                          rows={[
+                            { label: '95th percentile', value: money(p.p95) },
+                            { label: '75th percentile', value: money(p.p75) },
+                            { color: S, label: 'Median', value: money(p.p50) },
+                            { label: '25th percentile', value: money(p.p25) },
+                            { label: '5th percentile', value: money(p.p5) },
+                            ...(shownMonthly >= 0 ? [{ label: "Put in (today's $)", value: money(p.inv) }] : []),
+                          ]}
+                        />
+                      );
+                    }}
+                  />
+                  <Area dataKey="band90" name="5th to 95th percentile" stroke="none" fill={S} fillOpacity={0.12} isAnimationActive={false} />
+                  <Area dataKey="band50" name="25th to 75th percentile" stroke="none" fill={S} fillOpacity={0.26} isAnimationActive={false} />
+                  <Line dataKey="p50" name="Median" stroke={S} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  {shownMonthly >= 0 && <Line dataKey="inv" name="Money put in" stroke={C.ink2} strokeDasharray="4 3" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+                </ComposedChart>
+              </ResponsiveContainer>
+            </ChartFigure>
+          </Card>
+        </div>
+      )}
     </div>
   );
-}
+});

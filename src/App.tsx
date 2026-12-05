@@ -1,29 +1,52 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Code2, Loader2, ShieldCheck } from 'lucide-react';
-import { Sidebar } from './components/Sidebar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Code2, Loader2, RotateCcw, X } from 'lucide-react';
+import { Sidebar, type HoldingStatus } from './components/Sidebar';
 import { Overview } from './components/Overview';
 import { Optimize } from './components/Optimize';
 import { Regimes } from './components/Regimes';
 import { MonteCarlo } from './components/MonteCarlo';
 import { Correlation } from './components/Correlation';
-import { Tabs } from './components/ui';
-import { analyze, rangeLabel, type Analysis } from './lib/analysis';
-import { loadIndex, loadSeries, registerUpload, type AssetInfo } from './lib/data';
-import { decodeState, encodeState, type AppState } from './lib/state';
-import { parsePriceCsv, type PriceSeries } from './core/series';
+import { Button, CardSkeleton, Logo, Notice, Skeleton, Tabs } from './components/ui';
+import { ThemeToggle } from './components/ThemeToggle';
+import { AboutDialog } from './components/About';
+import { rangeLabel } from './lib/analysis';
+import { forgetSeries, loadIndex, loadSeries, registerUpload, type AssetInfo } from './lib/data';
+import { decodeStateWithNotes, encodeState, MAX_HOLDINGS, type AppState, type Holding, type McSettings, type RegimeSettings, type Tab } from './lib/state';
+import { checkPriceSeries, type PriceSeries } from './core/series';
+import { parseCsvOffThread, useComputed } from './lib/compute';
+import { AUTHOR, REPO_URL } from './lib/site';
 
-/** Update after pushing the repository. */
-const REPO_URL = 'https://github.com/I-can-do-everything/Riskope';
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'optimize', label: 'Optimize' },
+  { key: 'regimes', label: 'Regimes' },
+  { key: 'montecarlo', label: 'Monte Carlo' },
+  { key: 'correlation', label: 'Correlation' },
+];
 
-type Tab = 'overview' | 'optimize' | 'regimes' | 'montecarlo' | 'correlation';
+/** Uploads bigger than this are refused before reading: daily prices for a century are under 5 MB. */
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+/** Shared links may carry the state in the hash (current) or the query (older forwards). */
+function readLocation() {
+  const { hash, search } = window.location;
+  return decodeStateWithNotes(hash.length > 1 ? hash : search.replace(/^\?/, ''));
+}
+
+const listNames = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 export default function App() {
-  const [state, setState] = useState<AppState>(() => decodeState(window.location.hash));
+  const [boot] = useState(readLocation);
+  const [state, setState] = useState<AppState>(boot.state);
+  const [linkNotes, setLinkNotes] = useState<string[]>(boot.notes);
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   const [updated, setUpdated] = useState('');
   const [series, setSeries] = useState<Record<string, PriceSeries>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<Tab>('overview');
+  const [about, setAbout] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const [undo, setUndo] = useState<{ message: string; before: Holding[]; after: Holding[] } | null>(null);
+  const [uploadWarning, setUploadWarning] = useState('');
 
   useEffect(() => {
     loadIndex()
@@ -31,138 +54,368 @@ export default function App() {
         setAssets(i.assets);
         setUpdated(i.updated);
       })
-      .catch(() => {});
+      .catch(() => setAnnounce('The list of bundled assets could not be loaded. You can still type any ticker.'));
   }, []);
 
-  // keep URL in sync for shareable links
+  // Keep the URL in sync for shareable links (and drop a legacy query once it is in the hash).
+  const encoded = encodeState(state);
   useEffect(() => {
-    const h = '#' + encodeState(state);
-    if (window.location.hash !== h) history.replaceState(null, '', h);
-  }, [state]);
+    const h = '#' + encoded;
+    if (window.location.hash !== h || window.location.search) history.replaceState(null, '', window.location.pathname + h);
+  }, [encoded]);
+
+  // A link opened in a tab that already shows the app only changes the hash, so follow it.
+  const encodedRef = useRef(encoded);
+  encodedRef.current = encoded;
+  useEffect(() => {
+    const follow = () => {
+      if (window.location.hash.length < 2) return;
+      const next = readLocation();
+      if (encodeState(next.state) === encodedRef.current) return;
+      setState(next.state);
+      setLinkNotes(next.notes);
+      setUndo(null);
+      setAnnounce('Opened the portfolio from the link.');
+    };
+    window.addEventListener('hashchange', follow);
+    window.addEventListener('popstate', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+      window.removeEventListener('popstate', follow);
+    };
+  }, []);
+
+  // Any other edit to the holdings retires the undo offer, so Undo never reverts more than it says.
+  useEffect(() => {
+    if (undo && state.holdings !== undo.after) setUndo(null);
+  }, [state.holdings, undo]);
 
   const needed = useMemo(() => [...new Set([...state.holdings.map((h) => h.symbol), state.benchmark])].filter(Boolean), [state.holdings, state.benchmark]);
+  const uploadSet = useMemo(() => new Set(state.uploads), [state.uploads]);
+
+  // Errors belong to the current holdings: removing a ticker forgets its error, so adding it back fetches again.
+  useEffect(() => {
+    setErrors((prev) => {
+      const keep = Object.keys(prev).filter((s) => needed.includes(s));
+      return keep.length === Object.keys(prev).length ? prev : Object.fromEntries(keep.map((s) => [s, prev[s]]));
+    });
+  }, [needed]);
 
   useEffect(() => {
     for (const sym of needed) {
       if (series[sym] || errors[sym]) continue;
+      // An uploaded series cannot come back from the network; the row asks for the file again.
+      if (uploadSet.has(sym)) continue;
       loadSeries(sym)
         .then((s) => setSeries((prev) => ({ ...prev, [sym]: s })))
-        .catch((e: Error) => setErrors((prev) => ({ ...prev, [sym]: e.message })));
+        .catch((e: Error) => {
+          setErrors((prev) => ({ ...prev, [sym]: e.message }));
+          setAnnounce(`${sym}: ${e.message}`);
+        });
     }
-  }, [needed, series, errors]);
+  }, [needed, series, errors, uploadSet]);
 
-  const status = Object.fromEntries(
-    needed.map((s) => [
-      s,
-      {
-        loading: !series[s] && !errors[s],
-        error: errors[s],
-        name: series[s]?.name ?? assets.find((a) => a.s === s)?.n,
-      },
-    ]),
+  const retry = useCallback((sym: string) => {
+    forgetSeries(sym);
+    setErrors(({ [sym]: _, ...rest }) => rest);
+    setAnnounce(`Trying ${sym} again.`);
+  }, []);
+
+  const status: Record<string, HoldingStatus> = Object.fromEntries(
+    needed.map((s) => {
+      const missingUpload = !series[s] && uploadSet.has(s);
+      return [
+        s,
+        {
+          loading: !series[s] && !errors[s] && !missingUpload,
+          error: missingUpload ? `${s} came from a file you uploaded, and uploaded prices are not kept in links or after a reload. Upload the file again to include it.` : errors[s],
+          needsUpload: missingUpload,
+          canRetry: !!errors[s] && !missingUpload,
+          name: series[s]?.name ?? assets.find((a) => a.s === s)?.n,
+        },
+      ];
+    }),
   );
-  const loading = needed.some((s) => status[s].loading);
-  const validHoldings = state.holdings.filter((h) => series[h.symbol] && h.weight > 0);
+  const loadingSyms = needed.filter((s) => status[s].loading);
+  const loading = loadingSyms.length > 0;
+  // Holdings with weight that cannot be included, so the results can say so plainly.
+  const excluded = state.holdings.filter((h) => h.weight > 0 && !series[h.symbol] && !status[h.symbol]?.loading).map((h) => h.symbol);
 
-  const result = useMemo((): { a?: Analysis; error?: string } => {
-    if (loading) return {};
-    if (!series[state.benchmark]) return { error: `Benchmark ${state.benchmark} could not be loaded.` };
-    if (!validHoldings.length) return { error: 'Add at least one holding with a weight above 0%.' };
-    try {
-      return { a: analyze(series, { ...state, holdings: validHoldings }) };
-    } catch (e) {
-      return { error: (e as Error).message };
+  const { holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight } = state;
+  const prep = useMemo((): { input: { series: Record<string, PriceSeries>; state: AppState } | null; error?: string } => {
+    if (loading) return { input: null };
+    if (startYear && endYear && startYear > endYear) {
+      return { input: null, error: `The start year (${startYear}) is after the end year (${endYear}). Pick an end year that comes later, or set the start year to an earlier one.` };
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, series, state]);
+    if (!series[benchmark]) return { input: null, error: `The benchmark ${benchmark || '(empty)'} could not be loaded. Pick another benchmark, such as SPY.` };
+    const usable = holdings.filter((h) => series[h.symbol] && h.weight > 0);
+    if (!usable.length) {
+      return {
+        input: null,
+        error: holdings.some((h) => h.weight > 0)
+          ? 'None of the holdings with a weight above 0% could be loaded, so there is nothing to analyse yet. Retry them, upload their prices, or add another ticker.'
+          : 'Add at least one holding with a weight above 0% to see results.',
+      };
+    }
+    const used = Object.fromEntries([...usable.map((h) => h.symbol), benchmark].map((s) => [s, series[s]]));
+    const analysisState = { holdings: usable, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight } as AppState;
+    return { input: { series: used, state: analysisState } };
+  }, [loading, series, holdings, benchmark, startYear, endYear, rebalance, initial, monthly, riskFree, costBps, covMethod, maxWeight]);
 
-  const onUpload = async (file: File, symbol: string) => {
+  const comp = useComputed('analyze', prep.input);
+  const a = prep.error ? undefined : comp.data;
+  const analyzed = comp.input?.state ?? state;
+  const error = prep.error ?? (!comp.pending && !loading ? comp.error : undefined);
+  const busy = loading || comp.pending;
+  const holdingCount = prep.input?.state.holdings.length ?? state.holdings.length;
+
+  const setTab = useCallback((tab: Tab) => setState((s) => ({ ...s, tab })), []);
+  const setMc = useCallback((mc: McSettings) => setState((s) => ({ ...s, mc })), []);
+  const setRegimes = useCallback((regimes: RegimeSettings) => setState((s) => ({ ...s, regimes })), []);
+
+
+  const doUndo = () => {
+    if (!undo) return;
+    setState((s) => ({ ...s, holdings: undo.before }));
+    setUndo(null);
+    setAnnounce('Restored the previous holdings.');
+  };
+
+  const onUpload = async (file: File, symbol: string): Promise<string | null> => {
+    setUploadWarning('');
+    if (file.size > MAX_UPLOAD_BYTES) return `That file is ${(file.size / 1024 / 1024).toFixed(0)} MB. Riskope reads files up to 20 MB, which is far more than a century of daily prices.`;
+    const exists = state.holdings.some((h) => h.symbol === symbol);
+    if (!exists && state.holdings.length >= MAX_HOLDINGS) return `The portfolio already has ${MAX_HOLDINGS} holdings, which is the most Riskope analyses at once. Remove one first.`;
     try {
-      const s = parsePriceCsv(await file.text(), symbol);
+      const s = await parseCsvOffThread(await file.text(), symbol);
       registerUpload(s);
       setSeries((prev) => ({ ...prev, [s.symbol]: s }));
       setErrors(({ [s.symbol]: _, ...rest }) => rest);
-      if (!state.holdings.some((h) => h.symbol === s.symbol)) {
-        const n = state.holdings.length + 1;
-        setState({ ...state, holdings: [...state.holdings.map((h) => ({ ...h, weight: (h.weight * (n - 1)) / n })), { symbol: s.symbol, weight: 100 / n }] });
-      }
+      setState((cur) => {
+        const uploads = cur.uploads.includes(s.symbol) ? cur.uploads : [...cur.uploads, s.symbol];
+        if (cur.holdings.some((h) => h.symbol === s.symbol)) return { ...cur, uploads };
+        const n = cur.holdings.length + 1;
+        return { ...cur, uploads, holdings: [...cur.holdings.map((h) => ({ ...h, weight: (h.weight * (n - 1)) / n })), { symbol: s.symbol, weight: 100 / n }] };
+      });
+      const warn = checkPriceSeries(s);
+      if (warn) setUploadWarning(`${s.symbol}: ${warn}`);
+      setAnnounce(`Loaded ${s.d.length.toLocaleString()} prices for ${s.symbol} from the CSV file.${warn ? ` Check the file: ${warn}` : ''}`);
+      return null;
     } catch (e) {
-      alert(`Could not read CSV: ${(e as Error).message}`);
+      return `Could not read that CSV. ${(e as Error).message}`;
     }
   };
 
-  const applyWeights = (w: number[]) => {
-    if (!result.a) return;
-    const map = new Map(result.a.symbols.map((s, i) => [s, w[i] * 100]));
-    setState({ ...state, holdings: state.holdings.map((h) => ({ ...h, weight: +(map.get(h.symbol) ?? 0).toFixed(2) })) });
-    setTab('overview');
-  };
+  // stable callback so the memoized Optimize view does not re-render on every keystroke
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const symbols = a?.symbols;
+
+  /** Replace the holdings and offer to undo it (preset loads and removals). */
+  const replaceHoldings = useCallback((next: Holding[], message: string) => {
+    const cur = stateRef.current;
+    setUndo({ message, before: cur.holdings, after: next });
+    // keep the upload flag for a removed holding, so Undo can bring it back with its data
+    setState({ ...cur, holdings: next });
+    setAnnounce(`${message} Press Undo to bring the previous holdings back.`);
+  }, []);
+  const applyWeights = useCallback(
+    (w: number[], name: string) => {
+      if (!symbols) return;
+      const cur = stateRef.current;
+      const map = new Map(symbols.map((s, i) => [s, w[i] * 100]));
+      setState({ ...cur, tab: 'overview', holdings: cur.holdings.map((h) => ({ ...h, weight: +(map.get(h.symbol) ?? 0).toFixed(2) })) });
+      setAnnounce(`Your portfolio now uses the ${name} allocation. Showing the overview.`);
+      // The Apply button disappears with the Optimize view, so hand focus to the tab that is now open.
+      requestAnimationFrame(() => document.getElementById('main-tab-overview')?.focus());
+    },
+    [symbols],
+  );
+
+  const subtitle = a ? (
+    <>
+      Backtest from <span className="num">{rangeLabel(a).replace(' → ', ' to ')}</span>
+      {a.limitingSymbol && <>, starting when {a.limitingSymbol} has data</>}
+      {excluded.length > 0 && <>, without {listNames(excluded)}</>}.
+    </>
+  ) : loading ? (
+    `Loading price history for ${loadingSyms.length > 4 ? `${loadingSyms.slice(0, 4).join(', ')} and ${loadingSyms.length - 4} more` : listNames(loadingSyms)}…`
+  ) : comp.pending ? (
+    `Calculating results for ${holdingCount} ${holdingCount === 1 ? 'holding' : 'holdings'}…`
+  ) : error ? (
+    'There are no results for this portfolio yet. The message below says what to change.'
+  ) : (
+    'Waiting for a valid portfolio.'
+  );
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" />
-          <div>
-            <h1 className="text-base font-semibold leading-tight">Riskope</h1>
-            <p className="text-[11px] leading-tight text-ink-2">Portfolio & ETF risk lab</p>
-          </div>
-          <span className="ml-3 hidden items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-2 md:inline-flex">
-            <ShieldCheck size={12} className="text-good" /> 100% in-browser · no signup · no tracking
-          </span>
+    <div className="flex min-h-screen flex-col">
+      <a href="#results" className="skip-link">
+        Skip to results
+      </a>
+      <header className="sticky top-0 z-40 border-b border-line bg-surface">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
+          <a href="/" className="flex shrink-0 items-center gap-2 rounded-md" aria-label="Riskope home page">
+            <Logo className="h-7 w-7" />
+            <span className="text-md font-semibold tracking-tight">Riskope</span>
+          </a>
+          <span className="hidden text-sm text-ink-3 md:inline">Portfolio risk lab</span>
           <div className="flex-1" />
-          {updated && <span className="hidden text-[11px] text-ink-3 sm:inline">Data snapshot {updated}</span>}
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink">
-            <Code2 size={14} /> Source
+          {updated && (
+            <span className="hidden text-xs text-ink-3 lg:inline">
+              Data snapshot <span className="num">{updated}</span>
+            </span>
+          )}
+          <ThemeToggle />
+          <button type="button" onClick={() => setAbout(true)} className="inline-flex h-8 items-center rounded-md px-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
+            About
+          </button>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="hidden h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink sm:inline-flex"
+          >
+            <Code2 size={16} aria-hidden /> Source
           </a>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1600px] grid-cols-1 gap-4 px-3 py-4 sm:px-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <Sidebar state={state} setState={setState} assets={assets} status={status} onUpload={onUpload} />
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-5 px-3 py-4 sm:px-5 sm:py-5 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+        <h1 className="sr-only">Riskope portfolio risk lab</h1>
+        <Sidebar
+          state={state}
+          setState={setState}
+          assets={assets}
+          status={status}
+          onUpload={onUpload}
+          onAnnounce={setAnnounce}
+          onReplaceHoldings={replaceHoldings}
+          onRetry={retry}
+          uploadWarning={uploadWarning}
+        />
 
-        <div className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Tabs<Tab>
-              value={tab}
-              onChange={setTab}
-              items={[
-                { key: 'overview', label: 'Overview' },
-                { key: 'optimize', label: 'Optimize' },
-                { key: 'regimes', label: 'Regimes · ML' },
-                { key: 'montecarlo', label: 'Monte Carlo' },
-                { key: 'correlation', label: 'Correlation' },
-              ]}
-            />
-            {result.a && (
-              <p className="text-xs text-ink-2">
-                {rangeLabel(result.a)}
-                {result.a.limitingSymbol && <span className="text-ink-3"> · start limited by {result.a.limitingSymbol}</span>}
-              </p>
-            )}
+        <div id="results" tabIndex={-1} className="min-w-0 scroll-mt-[-2.75rem] outline-none">
+          <div className="mb-4 flex items-end justify-between gap-x-4">
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold tracking-tight">Results</h2>
+              <p className="text-sm text-ink-2">{subtitle}</p>
+            </div>
+            <p role="status" className={`flex h-6 shrink-0 items-center gap-1.5 text-xs text-ink-2 transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}>
+              {busy && (
+                <>
+                  <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />
+                  {/* On a phone the spinner alone keeps the heading row from growing; the text is still announced. */}
+                  <span className="sr-only sm:not-sr-only">{loading ? `Loading ${loadingSyms.length} ${loadingSyms.length === 1 ? 'price history' : 'price histories'}…` : a ? 'Updating results…' : 'Calculating…'}</span>
+                </>
+              )}
+            </p>
           </div>
 
-          {loading && (
-            <div className="flex h-64 items-center justify-center gap-2 rounded-xl border border-line bg-panel text-ink-2">
-              <Loader2 className="animate-spin" size={18} /> Loading price history…
-            </div>
-          )}
-          {!loading && result.error && <div className="rounded-xl border border-[#dc3c3d]/50 bg-[#dc3c3d]/10 p-4 text-sm">{result.error}</div>}
-          {!loading && result.a && (
-            <>
-              {tab === 'overview' && <Overview a={result.a} initial={state.initial} monthly={state.monthly} />}
-              {tab === 'optimize' && <Optimize a={result.a} onApply={applyWeights} />}
-              {tab === 'regimes' && <Regimes a={result.a} />}
-              {tab === 'montecarlo' && <MonteCarlo a={result.a} initial={state.initial} monthly={state.monthly} />}
-              {tab === 'correlation' && <Correlation a={result.a} />}
-            </>
-          )}
+          <div className="tabbar sticky top-14 z-30 -mx-3 mb-4 border-b border-line bg-bg px-3 sm:-mx-5 sm:px-5">
+            <Tabs<Tab> value={state.tab} onChange={setTab} items={TABS} label="Result views" idPrefix="main" />
+          </div>
 
-          <footer className="pb-6 pt-2 text-center text-[11px] text-ink-3">
-            Educational tool. Past performance does not guarantee future results. Not investment advice. Prices: adjusted daily closes via Yahoo Finance.
-          </footer>
+          <div role="tabpanel" id="main-panel" aria-labelledby={`main-tab-${state.tab}`} aria-busy={busy} className="min-w-0">
+            {linkNotes.length > 0 && (
+              <div className="mb-4">
+                <Notice tone="warn" title="The link was adjusted" onDismiss={() => setLinkNotes([])} dismissLabel="Dismiss the note about the link">
+                  {linkNotes.join(' ')}
+                </Notice>
+              </div>
+            )}
+            {excluded.length > 0 && !error && (a || comp.pending) && (
+              <div className="mb-4" role="status">
+                <Notice tone="warn" title={`${listNames(excluded)} ${excluded.length === 1 ? 'is' : 'are'} not in these results`}>
+                  {excluded.length === 1 ? 'Its prices' : 'Their prices'} could not be loaded, so the results cover the other holdings only, with their weights scaled up to 100%. Use
+                  Try again next to the holding in the portfolio list, upload its prices as a CSV, or remove it.
+                </Notice>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="mb-4">
+                <Notice tone="error" title="No results yet">
+                  {error}
+                </Notice>
+              </div>
+            )}
+            {!a && !error && <ResultsSkeleton />}
+            {a && !error && (
+              <div className={`transition-opacity duration-150 ${busy ? 'opacity-60' : ''}`}>
+                {state.tab === 'overview' && <Overview a={a} initial={analyzed.initial} monthly={analyzed.monthly} />}
+                {state.tab === 'optimize' && <Optimize a={a} onApply={applyWeights} />}
+                {state.tab === 'regimes' && <Regimes a={a} settings={state.regimes} onChange={setRegimes} />}
+                {state.tab === 'montecarlo' && <MonteCarlo a={a} sidebarInitial={state.initial} sidebarMonthly={state.monthly} settings={state.mc} onChange={setMc} />}
+                {state.tab === 'correlation' && <Correlation a={a} />}
+              </div>
+            )}
+          </div>
         </div>
       </main>
+
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-5 text-xs text-ink-2 sm:px-5 md:flex-row md:items-center md:justify-between">
+          <p className="max-w-3xl">
+            Riskope is an educational tool and not investment advice. Past performance does not guarantee future results. Prices are adjusted daily closes from Yahoo
+            Finance.
+          </p>
+          <p>
+            Built by{' '}
+            <a href={AUTHOR.site} target="_blank" rel="noreferrer" className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-accent">
+              {AUTHOR.name}
+            </a>{' '}
+            ·{' '}
+            <a href={AUTHOR.github} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">
+              GitHub
+            </a>{' '}
+            ·{' '}
+            <a href={AUTHOR.linkedin} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">
+              LinkedIn
+            </a>
+          </p>
+        </div>
+      </footer>
+
+      {undo && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-3 sm:justify-end sm:px-5 sm:pb-5">
+          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg border border-line bg-surface py-2 pl-4 pr-2 text-sm text-ink shadow-[var(--shadow-pop)]">
+            <p className="min-w-0">{undo.message}</p>
+            <Button size="sm" variant="secondary" onClick={doUndo} className="h-8">
+              <RotateCcw size={14} aria-hidden /> Undo
+            </Button>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setUndo(null)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink"
+            >
+              <X size={16} aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <AboutDialog open={about} onClose={() => setAbout(false)} updated={updated} />
+      <div aria-live="polite" className="sr-only">
+        {announce}
+      </div>
+    </div>
+  );
+}
+
+function ResultsSkeleton() {
+  return (
+    <div className="space-y-4" aria-hidden>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="rounded-lg border border-line bg-surface px-4 py-3">
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="mt-2 h-7 w-24" />
+            <Skeleton className="mt-2 h-3 w-28" />
+          </div>
+        ))}
+      </div>
+      <CardSkeleton />
     </div>
   );
 }

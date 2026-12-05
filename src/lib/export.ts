@@ -1,13 +1,13 @@
 import { drawdowns } from '../core/metrics';
 import { dayToISO } from '../core/series';
-import type { Analysis } from './analysis';
+import type { AnalysisView } from './analysis';
 
 /**
  * Daily backtest results as CSV, for spreadsheets or further analysis:
  * account value (with contributions), money invested, time-weighted growth of
  * the initial amount for the portfolio and the benchmark, and both drawdowns.
  */
-export function resultsCsv(a: Analysis, initial: number): string {
+export function resultsCsv(a: AnalysisView, initial: number): string {
   const pdd = drawdowns(a.portfolio.index);
   const bdd = drawdowns(a.benchmark.index);
   const b = a.benchmark.symbol;

@@ -30,6 +30,10 @@ export interface MonteCarloResult {
   investedNominal: number;
   probLoss: number;
   probTarget: number | null;
+  /** Share of paths whose balance reached zero before the horizon (only possible with withdrawals). */
+  probDepleted: number;
+  /** Median month at which the depleted paths ran out, or null when none did. */
+  medianDepletionMonth: number | null;
   medianCagr: number;
   worstDrawdownMedian: number;
 }
@@ -47,22 +51,32 @@ export function monteCarlo(input: MonteCarloInput): MonteCarloResult {
   const paths: number[][] = Array.from({ length: months + 1 }, () => new Array(sims));
   const finals: number[] = new Array(sims);
   const dds: number[] = new Array(sims);
+  const depletedAt: number[] = [];
 
   for (let s = 0; s < sims; s++) {
     let v = initial;
     let peak = v;
     let mdd = 0;
     let idx = Math.floor(r() * n);
-    paths[0][s] = v;
+    let depleted = false;
+    paths[0][s] = Math.max(0, v);
     for (let m = 1; m <= months; m++) {
       for (let d = 0; d < DAYS_PER_MONTH; d++) {
         if (r() < p) idx = Math.floor(r() * n);
         else idx = (idx + 1) % n;
         v *= 1 + returns[idx];
       }
-      v += monthlyContribution;
+      if (!depleted) {
+        v += monthlyContribution;
+        // A portfolio cannot go below zero: once withdrawals use it up, it stays empty.
+        if (v <= 0) {
+          v = 0;
+          depleted = true;
+          depletedAt.push(m);
+        }
+      }
       peak = Math.max(peak, v);
-      mdd = Math.min(mdd, v / peak - 1);
+      mdd = Math.min(mdd, peak > 0 ? v / peak - 1 : 0);
       paths[m][s] = v / Math.pow(inflM, m);
     }
     finals[s] = paths[months][s];
@@ -83,7 +97,9 @@ export function monteCarlo(input: MonteCarloInput): MonteCarloResult {
     investedNominal: initial + monthlyContribution * months,
     probLoss: finals.filter((f) => f < totalInvested).length / sims,
     probTarget: input.target ? finals.filter((f) => f >= input.target!).length / sims : null,
-    medianCagr: monthlyContribution === 0 ? Math.pow(median / initial, 1 / years) - 1 : NaN,
+    probDepleted: depletedAt.length / sims,
+    medianDepletionMonth: depletedAt.length ? quantile(depletedAt, 0.5) : null,
+    medianCagr: monthlyContribution === 0 && initial > 0 ? Math.pow(median / initial, 1 / years) - 1 : NaN,
     worstDrawdownMedian: quantile(dds, 0.5),
   };
 }
