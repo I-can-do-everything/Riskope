@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { computeWeights, normalizeTicker, parsePositions, type ParsedPositions } from './positions';
-import { parseAmount, parseCsv } from './csv';
+import { computeWeights, MAX_POSITIONS_ROWS, normalizeTicker, parsePositions, type ParsedPositions } from './positions';
+import { detectDelimiter, parseAmount, parseCsv } from './csv';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', 'brokerage', name), 'utf8');
 const bySymbol = (p: ParsedPositions) => Object.fromEntries(p.positions.map((x) => [x.symbol, x]));
@@ -162,5 +162,46 @@ describe('weights', () => {
     const w = computeWeights(p.positions, { usdPer: (c) => (c === 'USD' ? 1 : null) });
     expect(w.find((r) => r.symbol === 'NESN.SW')!.problem).toMatch(/exchange rate for CHF/);
     expect(w.find((r) => r.symbol === 'AAPL')!.pct).toBe(100);
+  });
+});
+
+describe('stray quotation marks and very long files', () => {
+  it('reads a quotation mark inside an unquoted cell as a character', () => {
+    const f =
+      'Symbol,Description,Quantity,Last Price,Current Value\nTLT,ISHARES 20+ YR TREAS BD ETF,10,90,900\nSCRN,SAMSUNG 65" TV MAKER ADR,5,10,50\nAAPL,APPLE INC,10,200,2000\nMSFT,MICROSOFT CORP,10,400,4000\nVTI,VANGUARD TOTAL,10,300,3000\n';
+    expect(parseCsv(f)[2]).toEqual(['SCRN', 'SAMSUNG 65" TV MAKER ADR', '5', '10', '50']);
+    const p = parsePositions(f);
+    expect(p.positions.map((x) => x.symbol)).toEqual(['TLT', 'SCRN', 'AAPL', 'MSFT', 'VTI']);
+    expect(p.notes).toEqual([]);
+  });
+
+  it('still reads quoted cells with commas, doubled quotes and line breaks', () => {
+    expect(parseCsv('a,"b, ""c""\nd",e\n')).toEqual([['a', 'b, "c"\nd', 'e']]);
+    expect(parseCsv('a; "x;y" ;z', ';')).toEqual([['a', 'x;y', 'z']]);
+  });
+
+  it('detects the delimiter past a stray quotation mark', () => {
+    expect(detectDelimiter('Symbol;Name;Value\nX;65" TV;1,5\nY;B;2,5\nZ;C;3,5\n')).toBe(';');
+  });
+
+  it('warns when an unmatched quotation mark swallows lines', () => {
+    const f = 'Symbol,Description,Current Value\nGLD,GOLD,500\nTLT,"TREASURY,900\nAAPL,APPLE,2000\nMSFT,MICROSOFT,4000\nVTI,VANGUARD,3000\nSPY,SPDR,100\n';
+    const p = parsePositions(f);
+    expect(p.positions.map((x) => x.symbol)).toEqual(['GLD']);
+    expect(p.notes.join(' ')).toMatch(/unmatched quotation mark .* lines into a single cell/);
+    expect(() => parsePositions(f.replace('GLD,GOLD,500\n', ''))).toThrow(/unmatched quotation mark/);
+  });
+
+  it('refuses a file far longer than any positions export', () => {
+    const rows = Array.from({ length: MAX_POSITIONS_ROWS + 5 }, (_, i) => `T${i},${i + 1}`).join('\n');
+    expect(() => parsePositions(`Symbol,Current Value\n${rows}`)).toThrow(/rows\. A positions export has one row per holding/);
+  });
+
+  it('keeps the merged-ticker note short', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => `T${i},1\nT${i},2`).join('\n');
+    const p = parsePositions(`Symbol,Current Value\n${rows}`);
+    const note = p.notes.find((n) => /added together/.test(n))!;
+    expect(note).toMatch(/and 30 more tickers/);
+    expect(note.length).toBeLessThan(200);
   });
 });

@@ -54,6 +54,9 @@ describe('exchange calendars', () => {
     expect(marketIdFor('EURUSD=X')).toBe('FX');
     expect(marketIdFor('^N225')).toBe('JPX');
     expect(marketIdFor('^HSI')).toBeNull();
+    // futures follow Yahoo's session, not the NYSE equity calendar
+    expect(marketIdFor('GC=F')).toBeNull();
+    expect(marketIdFor('ES=F', 'FUTURE')).toBeNull();
     expect(marketIdFor('600519.SS')).toBeNull();
   });
 

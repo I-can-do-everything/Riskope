@@ -67,6 +67,22 @@ investor falls when the euro strengthens. The conversion uses Yahoo Finance's da
 most five calendar days, for example over a holiday; a longer hole in the rate history is not filled and shows up as
 a gap. London prices quoted in pence (GBp) are divided by 100. Uploaded price files ask for their currency.
 
+Yahoo's daily rate history has a few bad fixings that jump and return the next day, mostly in 2008: EUR/USD shows
++17% on 8 December 2008 and -13% the day after, which never happened. Converted into euros, a short-Treasury fund would
+show a 16% day. `cleanRateSeries` in `src/core/fx.ts` leaves out a fixing when the move into it is at least 3%, at
+least four times the typical daily move of the six weeks around it, and the next fixing gives back 70% to 140% of it;
+that day is then priced with the previous rate, as a holiday would be. Real shocks that did not reverse, such as the
+Swiss franc in January 2015 or the pound after the 2016 vote, are kept, and so are the large swings of the Australian
+dollar in late 2008, which were real. The rule removes ten fixings from the bundled files (five EUR, three JPY, one CHF
+and one CAD, on 1 January 2021). Each of the ten was checked against the Federal Reserve's H.10 noon rates, where the
+same day moved by 2.3% or less. The weekly refresh applies the same rule, live rates for other currencies are cleaned
+when they load, and the coverage notes say when a fixing inside the chosen period was left out. A test fails if a
+bundled rate file contains such a spike again.
+
+Importing a positions file reads a quotation mark inside an unquoted cell (`SAMSUNG 65" TV`) as a character, as
+RFC 4180 readers do, and warns when an unmatched quotation mark pulls several lines into one cell. Files with more
+than 20,000 rows are refused, and the preview shows the 200 largest positions.
+
 ## When the data are incomplete
 
 Riskope uses only days on which every holding and the benchmark have a price, and it never fills in or smooths
@@ -107,7 +123,14 @@ Open and closed come from rule-based calendars in `src/core/markets.ts` for New 
 currencies (Sunday 17:00 to Friday 17:00 New York time). They include public holidays, the NYSE's one-off closures that
 are already known, and scheduled early closes for New York, London, Euronext and Madrid. Early closes in Stockholm and
 Helsinki and closures announced at short notice are not included. For any other exchange the open state comes from the
-session Yahoo reports, which has the hours but not the holidays. Pre-market and after-hours trading counts as closed.
+session Yahoo reports, which has the hours but not the holidays. Futures such as `GC=F` also use Yahoo's session,
+because they trade almost around the clock rather than on the stock exchange's hours. Pre-market and after-hours
+trading counts as closed.
+
+A request that gets no answer within 15 seconds is dropped and retried with the usual backoff, and Pause, Resume and
+Refresh now drop a request that is still waiting. Only an HTML page with status 200 or 404, which is what a static
+host without the function serves, is read as a missing function. A timeout from the function host (504), a rate limit
+(429) or another server error is treated as temporary, so live prices resume when the upstream recovers.
 
 `npm run check:calendars` compares the calendars with the days on which Yahoo has a daily bar for one index or share per
 exchange, from January 2023 to the end of November 2026 (10,220 exchange weekdays). Before any correction the rules
@@ -122,6 +145,7 @@ rules being the same.
 | Dataset | Used for | Source | Licence |
 | :--- | :--- | :--- | :--- |
 | Daily prices and exchange rates | Bundled snapshot, live lookups, exchange rates | Yahoo Finance chart API, `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>` | Yahoo terms of service; personal, non-commercial use. Not redistributed beyond the bundled snapshot of daily closes |
+| Federal Reserve H.10 daily exchange rates | A one-off check that the rate fixings `cleanRateSeries` removes were not real moves (not used by the app, not committed) | FRED via `https://cdn.jsdelivr.net/gh/datasets/exchange-rates@main/data/daily.csv` | Public domain (US government data); the packaged dataset is ODC-PDDL-1.0 |
 | Intraday prices | Live view: five-minute bars, last price, previous close, regular session | Yahoo Finance chart API, `https://query1.finance.yahoo.com/v8/finance/chart/<SYMBOL>?range=1d&interval=5m` | Yahoo terms of service; personal, non-commercial use. Nothing is stored or committed |
 | Real-time US quotes (optional) | Live view last price for US stocks and ETFs, only when the host sets `FINNHUB_API_KEY` | Finnhub quote API, `https://finnhub.io/api/v1/quote?symbol=<SYMBOL>` | Finnhub terms of service; free plan for personal use. Nothing is stored or committed |
 | Exchange calendars | Open and closed status, holidays, early closes | Rules written from each exchange's published trading calendar (NYSE, Deutsche Börse Xetra, London Stock Exchange, Euronext, Borsa Italiana, SIX, BME, Nasdaq Nordic, Japan Exchange Group) and Japan's national holiday law | This repository, MIT |

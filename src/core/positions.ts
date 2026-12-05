@@ -193,7 +193,9 @@ class Collector {
 
   result(format: BrokerFormat, notes: string[]): ParsedPositions {
     if (this.merged.size) {
-      notes.push(`${[...this.merged].join(', ')} appeared in more than one account or row, so the amounts were added together.`);
+      const merged = [...this.merged];
+      const shown = merged.length > 12 ? `${merged.slice(0, 10).join(', ')} and ${(merged.length - 10).toLocaleString('en-US')} more tickers` : merged.join(', ');
+      notes.push(`${shown} appeared in more than one account or row, so the amounts were added together.`);
     }
     const positions = [...this.positions.values()];
     if (!positions.length) {
@@ -396,6 +398,8 @@ function parseRobinhood(rows: string[][], headerIndex: number): ParsedPositions 
 
 /** Largest file the importer reads. Positions files are a few kilobytes. */
 export const MAX_POSITIONS_BYTES = 5 * 1024 * 1024;
+/** Most rows the importer reads. A positions file has one row per holding; an activity export can be longer. */
+export const MAX_POSITIONS_ROWS = 20000;
 
 /** Parse a positions export. Throws an Error with a plain sentence when the file cannot be used. */
 export function parsePositions(text: string): ParsedPositions {
@@ -405,6 +409,30 @@ export function parsePositions(text: string): ParsedPositions {
   }
   const delim = detectDelimiter(text);
   const rows = parseCsv(text, delim);
+  const filled = rows.filter((r) => r.some((c) => c !== '')).length;
+  if (filled > MAX_POSITIONS_ROWS) {
+    throw new Error(
+      `This file has ${filled.toLocaleString('en-US')} rows. A positions export has one row per holding, usually a few dozen, so Riskope reads files of up to ${MAX_POSITIONS_ROWS.toLocaleString('en-US')} rows. If this is a transaction history, export your current positions instead.`,
+    );
+  }
+  // A quotation mark that opens a cell and never closes pulls the following lines into that cell.
+  // Robinhood puts one line break inside some cells; more than that means lines were swallowed.
+  const swallowed = rows.reduce((m, r) => Math.max(m, ...r.map((c) => (c.match(/\n/g) ?? []).length)), 0);
+  const swallowNote =
+    swallowed >= 3
+      ? `An unmatched quotation mark in the file put ${swallowed} lines into a single cell, so those lines were not read as positions. Check that every holding you expect is listed, or fix the quotation mark in the file and import it again.`
+      : null;
+  let res: ParsedPositions;
+  try {
+    res = parseByFormat(text, rows, delim);
+  } catch (e) {
+    throw swallowNote ? new Error(`${(e as Error).message} ${swallowNote}`) : e;
+  }
+  if (swallowNote) res.notes.push(swallowNote);
+  return res;
+}
+
+function parseByFormat(text: string, rows: string[][], delim: string): ParsedPositions {
   const firstLine = text.replace(/^﻿/, '').split(/\r?\n/, 1)[0];
   if (rows.some((r) => r[1] === 'Header' && r[0] === 'Open Positions') || (rows[0]?.[0] === 'Statement' && rows[0]?.[1] === 'Header')) {
     return parseIbkrStatement(rows);

@@ -160,7 +160,7 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
             <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />
             Read out a summary every 5 minutes
           </label>
-          <Button size="sm" variant="secondary" onClick={feed.refresh} disabled={paused || feed.loading}>
+          <Button size="sm" variant="secondary" onClick={feed.refresh} disabled={paused}>
             <RefreshCw size={14} aria-hidden /> Refresh now
           </Button>
           <Button size="sm" variant={paused ? 'primary' : 'secondary'} onClick={togglePause}>

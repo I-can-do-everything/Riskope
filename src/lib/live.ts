@@ -32,20 +32,62 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export function fetchQuote(symbol: string): Promise<Quote> {
+/** A request for one quote that has not answered after this long is given up and retried later. */
+export const QUOTE_TIMEOUT_MS = 15_000;
+export const TIMEOUT_MESSAGE = 'The price service did not answer in time. Riskope will try again shortly.';
+const TEMPORARY_MESSAGE = 'Live prices are unavailable right now. Riskope will try again shortly.';
+
+/**
+ * Classify a response that is not JSON. A static host without the function answers
+ * /api/intraday with its HTML page (200) or a 404 page, which asking again cannot fix.
+ * Anything else, such as a 504 timeout from the function host or a rate-limit or error
+ * page from the CDN (429, 5xx), is temporary and goes through the backoff.
+ */
+export function nonJsonError(status: number): LiveError {
+  if (status === 429 || status >= 500) return new LiveError(TEMPORARY_MESSAGE, true);
+  if (status === 200 || status === 404) return new LiveError(NO_FUNCTION_MESSAGE, false);
+  return new LiveError(TEMPORARY_MESSAGE, true);
+}
+
+/**
+ * The latest intraday quote for a symbol from /api/intraday. Gives up after
+ * QUOTE_TIMEOUT_MS so a stalled connection cannot hold the Live view, and stops at once
+ * when `signal` aborts (a pause or a manual refresh).
+ */
+export function fetchQuote(symbol: string, signal?: AbortSignal): Promise<Quote> {
   return slot(async () => {
-    let r: Response;
+    if (signal?.aborted) throw new LiveError(TEMPORARY_MESSAGE, true);
+    // a timer rather than AbortSignal.timeout, so it also works in older browsers and with faked clocks
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, QUOTE_TIMEOUT_MS);
+    const stop = () => ctrl.abort();
+    signal?.addEventListener('abort', stop);
     try {
-      // The canonical URL, so the browser and the CDN share one cache entry per symbol.
-      r = await fetch(`/api/intraday?symbol=${encodeURIComponent(symbol.toUpperCase())}&interval=${LIVE_INTERVAL}`);
-    } catch {
-      throw new LiveError(OFFLINE_MESSAGE, true);
+      let r: Response;
+      try {
+        // The canonical URL, so the browser and the CDN share one cache entry per symbol.
+        r = await fetch(`/api/intraday?symbol=${encodeURIComponent(symbol.toUpperCase())}&interval=${LIVE_INTERVAL}`, { signal: ctrl.signal });
+      } catch {
+        throw new LiveError(timedOut ? TIMEOUT_MESSAGE : ctrl.signal.aborted ? TEMPORARY_MESSAGE : OFFLINE_MESSAGE, true);
+      }
+      if (!(r.headers.get('content-type') ?? '').includes('json')) throw nonJsonError(r.status);
+      let body: { error?: string };
+      try {
+        body = await r.json();
+      } catch {
+        throw new LiveError(timedOut ? TIMEOUT_MESSAGE : TEMPORARY_MESSAGE, true);
+      }
+      if (r.status === 404) throw new LiveError(body.error ?? `No intraday prices for ${symbol}.`, false);
+      if (!r.ok) throw new LiveError(body.error ?? TEMPORARY_MESSAGE, true);
+      return body as Quote;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
     }
-    if (!(r.headers.get('content-type') ?? '').includes('json')) throw new LiveError(NO_FUNCTION_MESSAGE, false);
-    const body = await r.json();
-    if (r.status === 404) throw new LiveError(body.error ?? `No intraday prices for ${symbol}.`, false);
-    if (!r.ok) throw new LiveError(body.error ?? 'Live prices are unavailable right now.', true);
-    return body as Quote;
   });
 }
 
@@ -87,7 +129,7 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
   const held = useMemo(() => (symKey ? symKey.split(',') : []), [symKey]);
   const all = useMemo(() => [...new Set([...held, ...(ctxKey ? ctxKey.split(',') : [])])], [held, ctxKey]);
 
-  const state = useRef({ quotes, failures, inflight: false, active: false, permanent: new Set<string>(), openAtFetch: new Map<string, boolean>(), lastPoll: 0 });
+  const state = useRef({ quotes, failures, round: null as AbortController | null, active: false, permanent: new Set<string>(), openAtFetch: new Map<string, boolean>(), lastPoll: 0 });
   state.current.quotes = quotes;
   state.current.failures = failures;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -134,17 +176,20 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
 
   const poll = useCallback(async (only?: string[]) => {
     const st = state.current;
-    if (st.inflight) return;
+    if (st.round) return;
     const t = Date.now();
     const list = only ?? targets(t);
     if (!list.length) {
       schedule();
       return;
     }
-    st.inflight = true;
+    const round = new AbortController();
+    st.round = round;
     st.lastPoll = t;
     setLoading(true);
-    const results = await Promise.allSettled(list.map((s) => fetchQuote(s)));
+    const results = await Promise.allSettled(list.map((s) => fetchQuote(s, round.signal)));
+    // a pause or a manual refresh aborted this round and has taken over
+    if (st.round !== round) return;
     const got: Record<string, Quote> = {};
     const errs: Record<string, string> = {};
     const cleared: string[] = [];
@@ -175,11 +220,19 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
     // Any failure that could pass backs the whole schedule off, so a struggling upstream is not pressed harder.
     st.failures = retryable > 0 ? st.failures + 1 : 0;
     setFailures(st.failures);
-    st.inflight = false;
+    st.round = null;
     setLoading(false);
     setNow(Date.now());
     schedule();
   }, [targets, schedule]);
+
+  const abortRound = useCallback(() => {
+    const st = state.current;
+    if (!st.round) return;
+    st.round.abort();
+    st.round = null;
+    setLoading(false);
+  }, []);
 
   const pollRef = useRef(poll);
   pollRef.current = poll;
@@ -195,6 +248,8 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
     state.current.active = live;
     if (!live) {
       clearTimeout(timer.current);
+      // a pause drops the round in flight, so resuming starts a fresh one
+      abortRound();
       setNextAt(null);
       return;
     }
@@ -208,7 +263,7 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
       state.current.active = false;
       clearTimeout(timer.current);
     };
-  }, [live, all, poll, schedule]);
+  }, [live, all, poll, schedule, abortRound]);
 
   useEffect(() => {
     if (!live) return;
@@ -222,8 +277,10 @@ export function useLiveFeed({ symbols, context, enabled }: { symbols: string[]; 
     state.current.permanent.clear();
     // A manual refresh asks for everything, open or not.
     state.current.openAtFetch = new Map(all.map((s) => [s, true]));
+    // a request that is still hanging is dropped in favour of a fresh round
+    abortRound();
     void poll();
-  }, [all, poll]);
+  }, [all, poll, abortRound]);
 
   return { quotes, errors, lastSuccess, failures, nextAt, loading, now, refresh };
 }

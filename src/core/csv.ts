@@ -9,9 +9,27 @@ export function detectDelimiter(text: string): ',' | ';' | '\t' {
   const count = (ch: string) => {
     let n = 0;
     let quoted = false;
-    for (const c of sample) {
-      if (c === '"') quoted = !quoted;
-      else if (c === ch && !quoted) n++;
+    let atStart = true;
+    for (let i = 0; i < sample.length; i++) {
+      const c = sample[i];
+      if (quoted) {
+        if (c === '"') {
+          if (sample[i + 1] === '"') i++;
+          else quoted = false;
+        }
+        continue;
+      }
+      // as in parseCsv, a quotation mark only opens a quoted cell at the start of the cell
+      if (c === '"' && atStart) quoted = true;
+      else if (c === ch) {
+        n++;
+        atStart = true;
+        continue;
+      } else if (c === '\n') {
+        atStart = true;
+        continue;
+      }
+      if (c !== ' ') atStart = false;
     }
     return n;
   };
@@ -40,8 +58,13 @@ export function parseCsv(text: string, delimiter = detectDelimiter(text)): strin
       } else cell += ch;
       continue;
     }
-    if (ch === '"') quoted = true;
-    else if (ch === delimiter) {
+    // A quotation mark opens a quoted cell only at the start of the cell (after spaces at most).
+    // Inside an unquoted cell, as in 'SAMSUNG 65" TV', it is an ordinary character, as RFC 4180
+    // readers treat it; otherwise the rest of the file would vanish into that one cell.
+    if (ch === '"' && cell.trim() === '') {
+      quoted = true;
+      cell = '';
+    } else if (ch === delimiter) {
       row.push(cell.trim());
       cell = '';
     } else if (ch === '\n' || ch === '\r') {

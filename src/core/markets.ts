@@ -335,6 +335,9 @@ export function marketIdFor(symbol: string, type?: string): MarketId | null {
   const s = symbol.toUpperCase();
   if (type === 'CRYPTOCURRENCY' || CRYPTO_RE.test(s)) return 'CRYPTO';
   if (type === 'CURRENCY' || s.endsWith('=X')) return 'FX';
+  // Futures (GC=F, ES=F) trade nearly around the clock on their own exchange calendars, which
+  // Riskope does not model; Yahoo's reported session is the better guide.
+  if (type === 'FUTURE' || s.endsWith('=F')) return null;
   if (s.startsWith('^')) return INDEX[s] ?? null;
   const dot = s.lastIndexOf('.');
   if (dot > 0) return SUFFIX[s.slice(dot + 1)] ?? null;

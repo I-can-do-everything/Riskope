@@ -21,6 +21,14 @@ const amount = (x: number | null, cur: string) => {
   const v = x.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return cur === 'GBp' ? `${v} GBp` : `${v} ${code}`;
 };
+/** Rows shown in the preview. Positions files have tens of rows; longer files show the largest. */
+const PREVIEW_ROWS = 200;
+/** Left-out rows listed by name. */
+const SKIPPED_SHOWN = 100;
+
+/** A rough size for ranking rows before prices and exchange rates are known. */
+const roughSize = (p: ImportedPosition) => p.value ?? (p.quantity != null && p.price != null ? p.quantity * p.price : null) ?? p.weight ?? null;
+
 const qty = (x: number | null) => (x == null ? '—' : x.toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
 /**
@@ -36,6 +44,7 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
   const [rows, setRows] = useState<Row[]>([]);
   const [prices, setPrices] = useState<Record<string, Lookup>>({});
   const [rates, setRates] = useState<Record<string, number | 'loading' | 'error'>>({});
+  const [hidden, setHidden] = useState(0);
 
   useEffect(() => {
     const d = ref.current;
@@ -44,6 +53,7 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
       opener.current = document.activeElement;
       setParsed(null);
       setRows([]);
+      setHidden(0);
       setError('');
       d.showModal();
       if (file.size > MAX_POSITIONS_BYTES) {
@@ -55,7 +65,18 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
         .then((text) => {
           const p = parsePositions(text);
           setParsed(p);
-          setRows(p.positions.map((pos) => ({ pos, symbol: pos.symbol, include: true })));
+          // Keep the preview fast and the price lookups bounded: show the largest PREVIEW_ROWS rows,
+          // ranked by the size the file gives (rows with no size keep their file order, after the rest).
+          let list = p.positions;
+          if (list.length > PREVIEW_ROWS) {
+            list = list
+              .map((pos, i) => ({ pos, i, size: roughSize(pos) }))
+              .sort((a, b) => (b.size ?? -Infinity) - (a.size ?? -Infinity) || a.i - b.i)
+              .slice(0, PREVIEW_ROWS)
+              .map((x) => x.pos);
+          }
+          setHidden(p.positions.length - list.length);
+          setRows(list.map((pos) => ({ pos, symbol: pos.symbol, include: true })));
         })
         .catch((e: Error) => setError(e.message));
     } else if (!file && d.open) d.close();
@@ -286,6 +307,12 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                 </table>
               </ScrollX>
 
+              {hidden > 0 && (
+                <p className="mt-3 text-xs text-warn">
+                  The file lists {(rows.length + hidden).toLocaleString('en-US')} positions. The table shows the {rows.length} largest by the amount the file gives, and the other{' '}
+                  {hidden.toLocaleString('en-US')} are left out.
+                </p>
+              )}
               {waiting && (
                 <p role="status" className="mt-3 flex items-center gap-1.5 text-xs text-ink-2">
                   <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden /> Looking up the latest prices and exchange rates for the weights…
@@ -308,14 +335,14 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                 <details className="group mt-4 rounded-md border border-line">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
                     <span>
-                      {parsed.skipped.length} {parsed.skipped.length === 1 ? 'row was' : 'rows were'} left out
+                      {parsed.skipped.length.toLocaleString('en-US')} {parsed.skipped.length === 1 ? 'row was' : 'rows were'} left out
                       {skippedValue.length > 0 && ', including cash, which Riskope does not model as an asset'}
                     </span>
                     <span className="text-xs text-ink-3 group-open:hidden">Show</span>
                     <span className="hidden text-xs text-ink-3 group-open:inline">Hide</span>
                   </summary>
                   <ul className="divide-y divide-line border-t border-line">
-                    {parsed.skipped.map((s, i) => (
+                    {parsed.skipped.slice(0, SKIPPED_SHOWN).map((s, i) => (
                       <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-1.5 text-sm">
                         <span className="num text-ink">{s.label}</span>
                         <span className="text-xs text-ink-2">
@@ -324,6 +351,9 @@ export function ImportDialog({ file, onCancel, onApply }: { file: File | null; o
                         </span>
                       </li>
                     ))}
+                    {parsed.skipped.length > SKIPPED_SHOWN && (
+                      <li className="px-3 py-1.5 text-xs text-ink-2">and {(parsed.skipped.length - SKIPPED_SHOWN).toLocaleString('en-US')} more rows</li>
+                    )}
                   </ul>
                 </details>
               )}
