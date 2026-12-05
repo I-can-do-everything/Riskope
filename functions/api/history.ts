@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET /api/history?symbol=SPY
-import { handleHistoryRequest } from '../../server/yahoo';
-import { withEdgeCache } from '../../server/edgeCache';
+import { handleHistoryRequest } from '../../server/yahoo.js';
+import { withEdgeCache } from '../../server/edgeCache.js';
 
 interface PagesContext {
   request: Request;

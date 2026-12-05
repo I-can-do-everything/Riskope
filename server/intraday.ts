@@ -10,7 +10,7 @@
  * people watching the same ticker cost Yahoo (and Finnhub) one call a minute per data
  * centre, not one per person.
  */
-import { canonicalSymbol, isValidSymbol, SymbolNotFoundError } from './yahoo';
+import { canonicalSymbol, isValidSymbol, SymbolNotFoundError } from './yahoo.js';
 
 export type IntradayInterval = '1m' | '5m';
 export const INTRADAY_INTERVALS: readonly IntradayInterval[] = ['1m', '5m'];

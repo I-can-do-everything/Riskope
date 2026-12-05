@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CACHE_CLOSED, CACHE_OPEN, canonicalIntradayPath, finnhubSymbol, handleIntradayRequest } from './intraday';
+import { CACHE_CLOSED, CACHE_OPEN, canonicalIntradayPath, finnhubSymbol, handleIntradayRequest } from './intraday.js';
 
 const now = Math.floor(Date.now() / 1000);
 

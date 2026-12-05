@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canonicalHistoryPath, handleHistoryRequest, isValidSymbol } from './yahoo';
+import { canonicalHistoryPath, handleHistoryRequest, isValidSymbol } from './yahoo.js';
 
 const chart = (symbol: string) => ({
   chart: {

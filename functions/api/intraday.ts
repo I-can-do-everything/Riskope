@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: GET /api/intraday?symbol=SPY&interval=5m
-import { handleIntradayRequest, type IntradayEnv } from '../../server/intraday';
-import { withEdgeCache } from '../../server/edgeCache';
+import { handleIntradayRequest, type IntradayEnv } from '../../server/intraday.js';
+import { withEdgeCache } from '../../server/edgeCache.js';
 
 interface PagesContext {
   request: Request;
