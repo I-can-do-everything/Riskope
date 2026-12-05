@@ -218,3 +218,25 @@ export const jitter = (ms: number, rand = Math.random()) => Math.round(ms * (0.9
 
 /** Screen readers hear at most one update in this long. */
 export const ANNOUNCE_MS = 5 * 60_000;
+
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * The notice for holdings that have no live price. Holdings that failed for the same reason
+ * share one sentence, so a missing price function reads once rather than once per ticker.
+ * `everything` says no holding has a price, so there is nothing left to scale up.
+ */
+export function missingPriceNotice(missing: string[], errors: Record<string, string | undefined>, everything: boolean): { title: string; text: string } | null {
+  const groups = new Map<string, string[]>();
+  for (const s of missing) {
+    const why = errors[s];
+    if (why) groups.set(why, [...(groups.get(why) ?? []), s]);
+  }
+  if (!groups.size) return null;
+  const parts = [...groups].map(([why, syms]) =>
+    everything && groups.size === 1 ? why : `${listOf(syms)} ${syms.length === 1 ? 'has' : 'have'} no live price. ${why}`,
+  );
+  const count = [...groups.values()].reduce((n, g) => n + g.length, 0);
+  if (!everything) parts.push(`The value above leaves ${count === 1 ? 'it' : 'them'} out and scales the rest up to the full amount.`);
+  return { title: everything ? 'No live prices' : 'Some holdings have no live price', text: parts.join(' ') };
+}

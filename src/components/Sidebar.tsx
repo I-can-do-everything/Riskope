@@ -141,7 +141,7 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
     ));
 
   return (
-    <aside aria-label="Portfolio and settings" className="flex min-w-0 flex-col gap-8 px-4 pb-8 pt-6 sm:px-6 lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto">
+    <aside aria-label="Portfolio and settings" className="flex min-w-0 flex-col gap-8 px-4 pb-8 pt-6 sm:px-6 lg:sticky lg:top-[6.5rem] lg:h-[calc(100vh-6.5rem)] lg:overflow-y-auto xl:top-14 xl:h-[calc(100vh-3.5rem)]">
       <section aria-labelledby="portfolio-h">
         <div className="mb-2 flex h-6 items-center justify-between gap-2">
           <h2 id="portfolio-h" className="label">
@@ -366,7 +366,7 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
           </Kv>
           <Kv
             label="Currency"
-            hint="Every price is converted into this currency with Yahoo Finance's daily exchange rates, so the results include currency moves, as they would for an investor who spends it."
+            hint="Every price is converted into this currency with Yahoo Finance’s daily exchange rates, so the results include currency moves, as they would for an investor who spends it."
           >
             {(id) => (
               <KvSelect id={id} value={state.base} onChange={(v) => update({ base: v as BaseCurrency })}>
@@ -407,7 +407,7 @@ export function Sidebar({ state, setState, assets, status, onUpload, onAnnounce,
             </Kv>
             <Kv
               label="Risk estimate"
-              hint={`How the optimizers estimate how assets move together. Shrunk (Ledoit-Wolf) uses the whole period and pulls extreme values toward the average. Recent (EWMA) weights the last few months most, so it describes today's risk rather than the period's. ${NOTES.covariance}`}
+              hint={`How the optimizers estimate how assets move together. Shrunk (Ledoit-Wolf) uses the whole period and pulls extreme values toward the average. Recent (EWMA) weights the last few months most, so it describes today’s risk rather than the period’s. ${NOTES.covariance}`}
             >
               {(id) => (
                 <KvSelect id={id} value={state.covMethod} onChange={(v) => update({ covMethod: v as AppState['covMethod'] })}>

@@ -362,11 +362,13 @@ export default function App() {
         Skip to results
       </a>
       <header className="sticky top-0 z-40 bg-paper shadow-[inset_0_-1px_0_var(--rule)]">
-        <div className="flex flex-wrap items-stretch lg:flex-nowrap">
+        {/* One row from 1280px. Below that the seven tabs get a row of their own, which from 1024px
+            starts at the results column and keeps the rail's paper running up beside it. */}
+        <div className="flex flex-wrap items-stretch xl:flex-nowrap">
           <a href="/" className="flex h-14 shrink-0 items-center bg-paper-2 px-4 focus-visible:outline-offset-[-2px] sm:px-6 lg:w-[304px]" aria-label="Riskope home page">
             <Wordmark />
           </a>
-          <nav aria-label="Result views" className="order-3 h-12 w-full px-4 shadow-[inset_0_1px_0_var(--rule)] sm:px-6 lg:order-none lg:h-14 lg:w-auto lg:min-w-0 lg:flex-1 lg:pl-10 lg:pr-0 lg:shadow-none">
+          <nav aria-label="Result views" className="order-3 h-12 w-full px-4 shadow-[inset_0_1px_0_var(--rule)] sm:px-6 lg:pl-[calc(304px+2.5rem)] lg:max-xl:bg-[linear-gradient(to_right,var(--paper-2)_304px,transparent_304px)] xl:order-none xl:h-14 xl:w-auto xl:min-w-0 xl:flex-1 xl:pl-10 xl:pr-0 xl:shadow-none">
             <Tabs<Tab> value={state.tab} onChange={setTab} items={TABS} label="Result views" idPrefix="main" />
           </nav>
           <div className="ml-auto flex h-14 shrink-0 items-center gap-1 pl-2 pr-3 sm:gap-2 sm:pr-6">

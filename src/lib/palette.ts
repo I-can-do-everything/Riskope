@@ -39,6 +39,13 @@ export interface ChartPalette {
   divText: Record<string, string>;
   /** Regime colours keyed by name, from the first three categorical slots. */
   regime: Record<string, string>;
+  /**
+   * Percentile bands drawn in a series colour: fill opacity of the outer (90%) band, of the
+   * inner (50%) band laid over it, and of the 1px edge on the outer band. The edge keeps the
+   * band's outline at 3:1 or more on the surface (3.1:1 light, 3.9:1 dark) while the median
+   * line keeps about 3:1 against the inner band.
+   */
+  band: { outer: number; inner: number; edge: number };
 }
 
 const LIGHT_DIV = { mid: '#e1e1e1', neg: ['#7cacdf', '#5c95ce', '#1e67a9', '#004d89'], pos: ['#cf9c69', '#bc8346', '#935300', '#763a00'] } as ChartPalette['div'];
@@ -61,6 +68,7 @@ const LIGHT: ChartPalette = {
     ...LIGHT_DIV.pos.map((c, i) => [c, i < 2 ? '#1a1512' : '#f3eee5']),
   ]),
   regime: { Calm: '#16866a', Choppy: '#2a5f9e', Turbulent: '#b8741a', Normal: '#2a5f9e', Crisis: '#b8741a' },
+  band: { outer: 0.16, inner: 0.3, edge: 0.7 },
 };
 
 const DARK: ChartPalette = {
@@ -80,6 +88,7 @@ const DARK: ChartPalette = {
     ...DARK_DIV.pos.map((c, i) => [c, i < 2 ? '#ece6dc' : '#13100e']),
   ]),
   regime: { Calm: '#25a07f', Choppy: '#5a94da', Turbulent: '#c98d2a', Normal: '#5a94da', Crisis: '#c98d2a' },
+  band: { outer: 0.18, inner: 0.3, edge: 0.75 },
 };
 
 export const paletteFor = (t: Theme) => (t === 'dark' ? DARK : LIGHT);

@@ -26,7 +26,7 @@ export function sourceOf(symbol: string): 'bundled' | 'live' | 'upload' {
   return sources.get(symbol.toUpperCase()) ?? 'bundled';
 }
 
-export const OFFLINE_MESSAGE = "Couldn't reach the price service. Check your connection and try again.";
+export const OFFLINE_MESSAGE = "Couldn’t reach the price service. Check your connection and try again.";
 
 export function loadIndex(): Promise<DataIndex> {
   indexPromise ??= fetch('/data/index.json')

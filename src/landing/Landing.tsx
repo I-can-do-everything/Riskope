@@ -29,12 +29,12 @@ export function Landing() {
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <header className={`${wrap} flex h-16 items-center gap-4 md:h-20 md:gap-10`}>
+      <header className={`${wrap} flex h-16 items-center gap-4 md:h-20 md:gap-10 lg:max-xl:gap-6`}>
         <a href="/" className="flex shrink-0 items-center gap-3 rounded-md" aria-label="Riskope home">
           <Logo className="h-7 w-7" />
           <span className="serif text-2xl font-semibold leading-6 tracking-[-0.01em]">Riskope</span>
         </a>
-        <nav aria-label="Page sections" className="hidden items-center gap-8 text-base text-ink-2 lg:flex">
+        <nav aria-label="Page sections" className="hidden items-center gap-6 whitespace-nowrap text-base text-ink-2 lg:flex xl:gap-8">
           <a href="#views" className="hover:text-ink">
             What it answers
           </a>
@@ -44,7 +44,8 @@ export function Landing() {
           <a href="#method" className="hover:text-ink">
             Method and limits
           </a>
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-ink">
+          {/* The footer links the source too, so the bar drops it where four links would crowd it. */}
+          <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-ink max-xl:hidden">
             Source
             <NewTab />
           </a>
@@ -128,7 +129,7 @@ export function Landing() {
               <h2 id="fig-h" className="text-base font-medium">
                 Distance below the previous high, every week since {monthYear(s.hero[0][0])}
               </h2>
-              <div className="flex flex-wrap gap-x-6 gap-y-1">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-2">
                 <span className="key" style={{ '--c': 'var(--s1)' } as CSSProperties}>
                   60% VTI, 40% BND, rebalanced quarterly
                 </span>
@@ -436,7 +437,7 @@ function Reliability() {
     [
       'Regimes',
       `${rg.spearman.regimeLabel.toFixed(2)} and ${rg.spearman.trailing21d.toFixed(2)}`,
-      "are the rank correlations with next month's volatility for the regime label and for last month's volatility alone. The regimes describe the market's mood well, but they are not a better forecast.",
+      "are the rank correlations with next month’s volatility for the regime label and for last month’s volatility alone. The regimes describe the market’s mood well, but they are not a better forecast.",
     ],
   ];
   return (
@@ -467,7 +468,7 @@ function Reliability() {
             <div key={k} className="grid gap-x-6 gap-y-2 py-6 shadow-[inset_0_1px_0_var(--rule-2)] last:shadow-[inset_0_1px_0_var(--rule-2),inset_0_-1px_0_var(--rule-2)] md:grid-cols-[8.5rem_minmax(0,1fr)]">
               <dt className="text-xs font-medium leading-6 text-ink-2">{k}</dt>
               <dd>
-                <span className="fig block text-[2.5rem] leading-10">{v.replace('-', MINUS)}</span>
+                <span className="fig block text-q">{v.replace('-', MINUS)}</span>
                 <span className="mt-2 block text-base text-ink-2">{d}</span>
               </dd>
             </div>

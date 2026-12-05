@@ -110,7 +110,7 @@ export const Evidence = memo(function Evidence() {
       <div className="max-w-[46rem] space-y-3 text-base text-ink-2">
         <p>
           Every method in Riskope was replayed on real prices from {EVAL.universe.period[0].slice(0, 4)} to {EVAL.universe.period[1].slice(0, 7)}, across {universeSize} assets
-          ({classes.map((c) => CLASS_NAMES[c] ?? c).join(', ')}) and the app's preset portfolios. Each forecast or allocation uses only the data that existed on its date and is then scored
+          ({classes.map((c) => CLASS_NAMES[c] ?? c).join(', ')}) and the app’s preset portfolios. Each forecast or allocation uses only the data that existed on its date and is then scored
           on what happened next. Settings were chosen on results up to 2013 and the tables below report 2014 on, a period the choices never saw.
         </p>
         <p className="text-xs">
@@ -122,11 +122,11 @@ export const Evidence = memo(function Evidence() {
         </p>
       </div>
 
-      <FigureRow cols="lg:grid-cols-4" className="sm:grid-cols-2">
+      <FigureRow cols="xl:grid-cols-4">
         <Kpi label="Calibrated 90% band held" value={pct(mc.test.calibrated.cover90, 1)} sub={`of ${mc.test.calibrated.n.toLocaleString()} one-year outcomes, against 90% promised`} />
         <Kpi label="Best Sharpe ratio on unseen data" value={num(Math.max(...methodKeys.map((m) => lw.all[m].sharpe)))} sub={`${alloc.methods[methodKeys.reduce((b, m) => (lw.all[m].sharpe > lw.all[b].sharpe ? m : b), methodKeys[0])]}, of ${methodKeys.length} methods`} />
         <Kpi label="Max Sharpe overstated by" value={num((lw.all.maxsharpe.inSampleSharpe ?? 0) - lw.all.maxsharpe.sharpe)} sub="Sharpe ratio, backtest against unseen data" />
-        <Kpi label="Regime label rank correlation" value={num(reg.test.spearman.regimeLabel)} sub={`with next month's volatility, against ${num(reg.test.spearman.trailing21d)} for last month's alone`} />
+        <Kpi label="Regime label rank correlation" value={num(reg.test.spearman.regimeLabel)} sub={`with next month’s volatility, against ${num(reg.test.spearman.trailing21d)} for last month’s alone`} />
       </FigureRow>
 
       <Card
@@ -148,12 +148,12 @@ export const Evidence = memo(function Evidence() {
         </p>
         <More label="Why, and how sure that is">
           <p>
-          The calibrated setting takes the average return almost entirely from the asset's volatility (2% plus 0.4 times volatility, less the drag volatility causes)
-          rather than from its own past average, which told little about the next year, and lets today's volatility count for the first months of the horizon. On data
-          it never saw its CRPS was {pct((mc.test.app.crps - mc.test.calibrated.crps) / mc.test.app.crps, 0)} lower than the plain block bootstrap's. Forecasts made a
+          The calibrated setting takes the average return almost entirely from the asset’s volatility (2% plus 0.4 times volatility, less the drag volatility causes)
+          rather than from its own past average, which told little about the next year, and lets today’s volatility count for the first months of the horizon. On data
+          it never saw its CRPS was {pct((mc.test.app.crps - mc.test.calibrated.crps) / mc.test.app.crps, 0)} lower than the plain block bootstrap’s. Forecasts made a
           few months apart share most of their outcome year, though, and once that is allowed for, the 90% interval for the difference runs from{' '}
           {signed(mc.testDiffVsApp.calibrated.lo90)} to {signed(mc.testDiffVsApp.calibrated.hi90)}, so the gain in sharpness could be chance. It is the default because
-          its bands held close to the share of outcomes they promise, where the plain bootstrap's middle band was too wide. The table below splits the same forecasts by
+          its bands held close to the share of outcomes they promise, where the plain bootstrap’s middle band was too wide. The table below splits the same forecasts by
           kind of series.
           </p>
         </More>
@@ -198,13 +198,13 @@ export const Evidence = memo(function Evidence() {
             })}
         />
         <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
-          Weighting recent days forecasts next month's risk better but makes worse weights, so the shrunk full-history estimate stays the default.
+          Weighting recent days forecasts next month’s risk better but makes worse weights, so the shrunk full-history estimate stays the default.
         </p>
         <More label="Why, and how sure that is">
           <p>
-          Estimates that weight recent days more forecast next month's risk clearly better, because volatility comes in waves, so Riskope now offers one as the Recent
+          Estimates that weight recent days more forecast next month’s risk clearly better, because volatility comes in waves, so Riskope now offers one as the Recent
           option. They are a poor base for weights, though: in the allocation test the Recent estimate made minimum variance trade{' '}
-          {pct(alloc.results.ewma?.all.minvar.turnover, 0)} of the portfolio a year instead of {pct(lw.all.minvar.turnover, 0)} and lowered every method's Sharpe ratio,
+          {pct(alloc.results.ewma?.all.minvar.turnover, 0)} of the portfolio a year instead of {pct(lw.all.minvar.turnover, 0)} and lowered every method’s Sharpe ratio,
           so the shrunk estimate stays the default. Against the raw sample it made little difference: paired portfolio by portfolio, Sharpe ratios differed by at most{' '}
           {num(lwVsSample.maxSharpe, 2)} and volatility by at most {num(lwVsSample.maxVolPp, 1)} percentage points. Shrinkage toward a common variance, which Ledoit-Wolf uses, did not help in these mixed baskets of stocks, bonds and crypto, whose variances differ by a
           factor of a hundred. For minimum-variance weights the estimators were close: the realized volatility of the portfolios they built ranged only from{' '}
@@ -228,14 +228,14 @@ export const Evidence = memo(function Evidence() {
         />
         <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
           No method reliably beat equal weight on Sharpe ratio. Minimum variance, HRP and risk parity did what they are built for, lower volatility and shallower
-          drawdowns, and their results on new data matched their backtests. Max Sharpe's backtest overstated what it delivered by{' '}
+          drawdowns, and their results on new data matched their backtests. Max Sharpe’s backtest overstated what it delivered by{' '}
           {num((lw.all.maxsharpe.inSampleSharpe ?? 0) - lw.all.maxsharpe.sharpe)} in Sharpe ratio, the largest gap of any method.
         </p>
       </Card>
 
       <Card
         title="Regimes: a description, not a forecast"
-        subtitle={`The model was refitted once a year on ${EVAL.regimes.setup.assets.length} markets and run forward through the next year. Rank correlation compares each month's forecast with the volatility that followed; the fit gain is in log-likelihood per day.`}
+        subtitle={`The model was refitted once a year on ${EVAL.regimes.setup.assets.length} markets and run forward through the next year. Rank correlation compares each month’s forecast with the volatility that followed; the fit gain is in log-likelihood per day.`}
       >
         <EvalTable
           label="Regime model out of sample"
@@ -253,8 +253,8 @@ export const Evidence = memo(function Evidence() {
         />
         <p className="mt-4 max-w-[46rem] text-xs text-ink-2">
           The model fits unseen years better than a single bell curve and its most turbulent regime was followed by above-median volatility{' '}
-          {pct(reg.test.topRegimeHighVolShare, 0)} of the time. Last month's volatility on its own ranked the next month better, though, so read the regimes as a summary of
-          the market's mood rather than a signal. The default of three regimes on a one-month window had the best fit and the most useful regime label of the four settings before 2014, and was kept.
+          {pct(reg.test.topRegimeHighVolShare, 0)} of the time. Last month’s volatility on its own ranked the next month better, though, so read the regimes as a summary of
+          the market’s mood rather than a signal. The default of three regimes on a one-month window had the best fit and the most useful regime label of the four settings before 2014, and was kept.
         </p>
       </Card>
     </div>

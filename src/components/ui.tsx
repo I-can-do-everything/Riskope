@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type React from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, CircleAlert, Info, TableProperties, X } from 'lucide-react';
 
@@ -53,14 +53,31 @@ export function Card({
 
 /* ------------------------------------------------------------------ figures */
 
+/** How many grid items `children` renders, looking through fragments. */
+function countItems(children: ReactNode): number {
+  return Children.toArray(children).reduce<number>(
+    (n, c) => n + (isValidElement(c) && c.type === Fragment ? countItems((c.props as { children?: ReactNode }).children) : 1),
+    0,
+  );
+}
+
 /**
  * A row of headline figures divided by hairlines, as on the Overview. Children are
  * <Kpi> cells; the row wraps to two columns on narrow screens.
  */
-export function FigureRow({ children, className = '', cols = 'lg:grid-cols-5' }: { children: ReactNode; className?: string; cols?: string }) {
+/**
+ * A row of headline figures between two rules. All of them sit on one row only from 1280px,
+ * where the results column is wide enough for a 36px figure in each; below that an even count
+ * goes two to a row and an odd count three, so a figure never has to break.
+ */
+export function FigureRow({ children, className = '', cols = 'xl:grid-cols-5' }: { children: ReactNode; className?: string; cols?: string }) {
+  const even = countItems(children) % 2 === 0;
+  const mid = even
+    ? 'sm:grid-cols-2 sm:max-xl:[&>*:nth-child(2n+1)]:pl-0 sm:max-xl:[&>*:nth-child(2n+1)]:shadow-none'
+    : 'sm:grid-cols-3 sm:max-xl:[&>*:nth-child(3n+1)]:pl-0 sm:max-xl:[&>*:nth-child(3n+1)]:shadow-none';
   return (
     <dl
-      className={`grid grid-cols-2 gap-y-6 py-6 rule-tb sm:grid-cols-3 ${cols} [&>*]:px-6 [&>*]:shadow-[inset_1px_0_0_var(--rule)] max-sm:[&>*:nth-child(2n+1)]:pl-0 max-sm:[&>*:nth-child(2n+1)]:shadow-none sm:max-lg:[&>*:nth-child(3n+1)]:pl-0 sm:max-lg:[&>*:nth-child(3n+1)]:shadow-none lg:[&>*:first-child]:pl-0 lg:[&>*:first-child]:shadow-none ${className}`}
+      className={`grid grid-cols-2 gap-y-6 py-6 rule-tb ${mid} ${cols} [&>*]:px-6 [&>*]:shadow-[inset_1px_0_0_var(--rule)] max-sm:[&>*:nth-child(2n+1)]:pl-0 max-sm:[&>*:nth-child(2n+1)]:shadow-none xl:[&>*:first-child]:pl-0 xl:[&>*:first-child]:shadow-none ${className}`}
     >
       {children}
     </dl>
@@ -91,7 +108,7 @@ export function Kpi({
         <span>{label}</span>
         {hint && <Hint text={hint} label={label} />}
       </dt>
-      <dd className="fig mt-2 text-fig text-ink [overflow-wrap:anywhere]">{value}</dd>
+      <dd className="fig mt-2 text-fig text-ink">{value}</dd>
       {compare && <dd className="num mt-2 text-xs leading-4 text-ink-3">{compare}</dd>}
       {sub && <dd className="mt-2 text-xs leading-4 text-ink-3">{sub}</dd>}
     </div>
@@ -272,7 +289,7 @@ export function Tabs<T extends string>({
   }, [value]);
   const fade = edges.left && edges.right ? 'tabs-fade-both' : edges.right ? 'tabs-fade-right' : edges.left ? 'tabs-fade-left' : '';
   return (
-    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className={`relative flex h-full gap-6 overflow-x-auto [scrollbar-width:none] lg:gap-8 ${fade}`}>
+    <div ref={list} role="tablist" aria-label={label} onKeyDown={onKey} className={`relative flex h-full gap-6 overflow-x-auto [scrollbar-width:none] xl:gap-8 ${fade}`}>
       {items.map((it) => {
         const sel = value === it.key;
         return (
@@ -383,6 +400,8 @@ export function NumInput({
 }) {
   const [text, setText] = useState(String(value));
   const [focused, setFocused] = useState(false);
+  // Set between a click's mousedown and mouseup when that click is what focused the field.
+  const clickFocus = useRef(false);
   useEffect(() => {
     if (!focused && +text !== value) setText(String(value));
   }, [value, focused, text]);
@@ -396,9 +415,26 @@ export function NumInput({
       min={min}
       max={max}
       step={step}
-      onFocus={() => setFocused(true)}
+      onMouseDown={(e) => {
+        clickFocus.current = document.activeElement !== e.currentTarget;
+      }}
+      onMouseUp={(e) => {
+        // Keep the whole value selected after the click that focused the field; later clicks place the caret as usual.
+        if (clickFocus.current) e.preventDefault();
+        clickFocus.current = false;
+      }}
+      onFocus={(e) => {
+        setFocused(true);
+        // A formatted field swaps "$10,000" for "10000" on focus, which drops the browser's own
+        // select-all. Select the plain number once it has rendered, so typing replaces it.
+        const el = e.currentTarget;
+        requestAnimationFrame(() => {
+          if (document.activeElement === el) el.select();
+        });
+      }}
       onBlur={() => {
         setFocused(false);
+        clickFocus.current = false;
         const n = parseFloat(format ? text.replace(/\u2212/g, '-').replace(/[^0-9.\-]/g, '') : text);
         const v = Number.isFinite(n) ? clamp(n) : value;
         setText(String(v));
@@ -540,11 +576,15 @@ export function TooltipBox({ title, rows, note }: { title: ReactNode; rows: { co
   );
 }
 
-export function Legend({ items }: { items: { color: string; label: string; dashed?: boolean; kind?: 'line' | 'box' }[] }) {
+export function Legend({ items }: { items: { color: string; label: string; dashed?: boolean; kind?: 'line' | 'box'; edge?: string }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-2" aria-label="Legend">
       {items.map((it) => (
-        <li key={it.label} className={`key ${it.kind === 'box' ? 'key-box' : ''} ${it.dashed ? 'key-dash' : ''}`} style={{ '--c': it.color } as React.CSSProperties}>
+        <li
+          key={it.label}
+          className={`key ${it.kind === 'box' ? 'key-box' : ''} ${it.dashed ? 'key-dash' : ''} ${it.edge ? 'key-edge' : ''}`}
+          style={{ '--c': it.color, '--e': it.edge } as React.CSSProperties}
+        >
           {it.label}
         </li>
       ))}

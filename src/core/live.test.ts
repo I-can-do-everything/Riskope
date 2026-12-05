@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { easter, jpxHolidays, MARKETS, marketIdFor, marketStatus, sessionsOn } from './markets';
-import { delayLabel, delayMinutes, jitter, livePortfolio, nextPollDelay, POLL_MS, MAX_BACKOFF_MS, type Quote } from './live';
+import { delayLabel, delayMinutes, jitter, livePortfolio, missingPriceNotice, nextPollDelay, POLL_MS, MAX_BACKOFF_MS, type Quote } from './live';
 
 const utc = (s: string) => Date.parse(s);
 const holidays = (id: keyof typeof MARKETS, y: number) => [...MARKETS[id].holidays!(y).keys()].sort();
@@ -174,5 +174,23 @@ describe('freshness and polling', () => {
     expect(nextPollDelay({ anyOpen: false, msToNextOpen: null, failures: 0 })).toBeNull();
     expect(jitter(60_000, 0)).toBe(54_000);
     expect(jitter(60_000, 1)).toBe(66_000);
+  });
+});
+
+describe('missing live prices', () => {
+  const NO_FN = 'Live prices need the serverless price function.';
+  it('says a shared reason once when every holding failed', () => {
+    const n = missingPriceNotice(['VTI', 'TLT', 'GLD'], { VTI: NO_FN, TLT: NO_FN, GLD: NO_FN }, true)!;
+    expect(n.title).toBe('No live prices');
+    expect(n.text).toBe(NO_FN);
+  });
+  it('names the tickers per reason and explains the scaling when some prices arrived', () => {
+    const n = missingPriceNotice(['VTI', 'TLT', 'GLD'], { VTI: 'Timed out.', TLT: 'Timed out.', GLD: 'Unknown ticker.' }, false)!;
+    expect(n.title).toBe('Some holdings have no live price');
+    expect(n.text).toBe('VTI and TLT have no live price. Timed out. GLD has no live price. Unknown ticker. The value above leaves them out and scales the rest up to the full amount.');
+    expect(n.text.match(/Timed out/g)).toHaveLength(1);
+  });
+  it('says nothing for holdings that are only still loading', () => {
+    expect(missingPriceNotice(['VTI'], {}, false)).toBeNull();
   });
 });

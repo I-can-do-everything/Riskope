@@ -66,9 +66,14 @@ export function AboutDialog({ open, onClose, updated }: { open: boolean; onClose
           <div className="grid gap-0 py-2.5 rule-b sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-6">
             <dt className="text-ink-3">Your data</dt>
             <dd className="text-ink">
-              Calculated in this browser. Weights, amounts and imported files stay here; only ticker symbols leave it, to fetch prices that are not bundled and the Live
-              view's quotes
-              {updated ? <span className="text-ink-2">; the bundled snapshot was refreshed on <span className="num">{updated}</span></span> : null}.
+              Calculated in this browser. Weights, amounts and imported files stay here, and only ticker symbols leave it, to fetch prices that are not bundled and the
+              Live view’s quotes.
+              {updated ? (
+                <>
+                  {' '}
+                  The bundled prices were last refreshed on <span className="num">{updated}</span>.
+                </>
+              ) : null}
             </dd>
           </div>
         </dl>

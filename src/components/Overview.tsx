@@ -104,7 +104,7 @@ export const Overview = memo(function Overview({ a, initial, monthly, name = 'Yo
 
   return (
     <div className="space-y-10">
-      <FigureRow cols="lg:grid-cols-[1.25fr_repeat(4,minmax(0,1fr))]">
+      <FigureRow cols="xl:grid-cols-[1.25fr_repeat(4,minmax(0,1fr))]">
         <Kpi
           label="Final balance"
           value={money(finalValue)}
@@ -169,10 +169,10 @@ export const Overview = memo(function Overview({ a, initial, monthly, name = 'Yo
             </div>
             <div className="h-40 min-w-0" aria-hidden>
               <ResponsiveContainer>
-                <AreaChart accessibilityLayer={false} data={growth} margin={{ top: 4, right: 96, left: 0, bottom: 0 }} syncId="overview">
+                <AreaChart accessibilityLayer={false} data={growth} margin={{ top: 8, right: 96, left: 0, bottom: 0 }} syncId="overview">
                   <CartesianGrid vertical={false} />
                   <XAxis dataKey="d" type="number" domain={['dataMin', 'dataMax']} tickFormatter={yearTick} ticks={xTicks} interval={0} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={(v) => (v === 0 ? '0%' : pct(v, 0))} width={56} domain={[ddFloor, 0]} ticks={ddTicks} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={(v) => (v === 0 ? '0%' : pct(v, 0))} width={56} domain={[ddFloor, 0]} ticks={ddTicks} interval={0} axisLine={false} tickLine={false} />
                   <ReferenceLine y={0} stroke={C.axis} />
                   <Tooltip cursor={{ stroke: 'var(--rule-2)' }} isAnimationActive={false} content={() => null} />
                   <Area dataKey="bdd" name={bs} stroke={B} fill={B} fillOpacity={0.12} strokeWidth={1.5} isAnimationActive={false} />

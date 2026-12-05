@@ -388,7 +388,7 @@ function parseRobinhood(rows: string[][], headerIndex: number): ParsedPositions 
     takeRow(out, { raw: sym, desc: e.desc, secType: '', qty: q, price: null, value: null, weight: null, currency: 'USD' });
   }
   const notes = [
-    "Robinhood's report lists trades rather than holdings, so Riskope added up the buys and sells for each ticker and values the shares at the latest close. Shares bought before the report's start date are missing, so pick a range that covers your whole history and check the share counts.",
+    "Robinhood’s report lists trades rather than holdings, so Riskope added up the buys and sells for each ticker and values the shares at the latest close. Shares bought before the report’s start date are missing, so pick a range that covers your whole history and check the share counts.",
   ];
   if (ignored.size) {
     notes.push(`Rows with these codes have a quantity but were not counted: ${[...ignored].map(([c, n]) => `${c} (${n})`).join(', ')}.`);

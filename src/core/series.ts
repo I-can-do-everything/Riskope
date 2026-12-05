@@ -184,7 +184,7 @@ export function checkPriceSeries(s: PriceSeries): string | null {
     if (Math.abs(r) > SUSPICIOUS_MOVE) {
       const from = dayToISO(s.d[i - 1]);
       const to = dayToISO(s.d[i]);
-      return `The price moves ${r > 0 ? 'up' : 'down'} ${Math.round(Math.abs(r) * 100)}% between ${from} and ${to} (${s.c[i - 1]} to ${s.c[i]}). If that is not real, check the file's decimal mark and date format.`;
+      return `The price moves ${r > 0 ? 'up' : 'down'} ${Math.round(Math.abs(r) * 100)}% between ${from} and ${to} (${s.c[i - 1]} to ${s.c[i]}). If that is not real, check the file’s decimal mark and date format.`;
     }
   }
   return null;
@@ -231,7 +231,7 @@ export function parsePriceCsv(text: string, symbol: string): PriceSeries {
     if (!Number.isFinite(v) || v <= 0) continue;
     parsed.push([day, v]);
   }
-  if (!datesOk) throw new Error("Couldn't read any dates. Use YYYY-MM-DD, for example 2024-01-31, or MM/DD/YYYY.");
+  if (!datesOk) throw new Error("Couldn’t read any dates. Use YYYY-MM-DD, for example 2024-01-31, or MM/DD/YYYY.");
   parsed.sort((a, b) => a[0] - b[0]);
   const d: number[] = [];
   const c: number[] = [];
@@ -240,6 +240,6 @@ export function parsePriceCsv(text: string, symbol: string): PriceSeries {
     d.push(day);
     c.push(v);
   }
-  if (d.length < 2) throw new Error("Couldn't read at least two positive prices from the price column.");
+  if (d.length < 2) throw new Error("Couldn’t read at least two positive prices from the price column.");
   return { symbol: symbol.toUpperCase(), name: `${symbol.toUpperCase()} (uploaded)`, d, c };
 }

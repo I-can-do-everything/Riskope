@@ -94,15 +94,18 @@ export const MonteCarlo = memo(function MonteCarlo({
 
   const last = res ? res.months.length - 1 : 0;
   const yTicks = useMemo(() => niceTicks(data.reduce((m, d) => Math.max(m, d.p95, d.inv), 0), 5), [data]);
-  const band50 = `color-mix(in srgb, ${S} 26%, transparent)`;
-  const band90 = `color-mix(in srgb, ${S} 12%, transparent)`;
+  const { outer, inner, edge } = C.band;
+  // Legend swatches show what the eye sees: the inner band sits on top of the outer one.
+  const band90 = `color-mix(in srgb, ${S} ${Math.round(outer * 100)}%, transparent)`;
+  const band50 = `color-mix(in srgb, ${S} ${Math.round((1 - (1 - outer) * (1 - inner)) * 100)}%, transparent)`;
+  const bandEdge = `color-mix(in srgb, ${S} ${Math.round(edge * 100)}%, transparent)`;
 
   return (
     <div className="space-y-10">
       <Card
         flush
         title="Simulation inputs"
-        subtitle="Each simulated future is stitched together from random blocks of your portfolio's real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today's money."
+        subtitle="Each simulated future is stitched together from random blocks of your portfolio’s real daily returns, which keeps crashes, fat tails and calm spells in the mix. Results are in today’s money."
         right={
           <Segmented<McSettings['model']>
             label="Simulation model"
@@ -126,7 +129,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                 'Same as the sidebar'
               ) : (
                 <button type="button" className="link" onClick={() => set({ start: null })}>
-                  Use the sidebar's {money(sidebarInitial)}
+                  Use the sidebar’s {money(sidebarInitial)}
                 </button>
               )
             }
@@ -141,14 +144,14 @@ export const MonteCarlo = memo(function MonteCarlo({
                 'Same as the sidebar'
               ) : (
                 <button type="button" className="link" onClick={() => set({ monthly: null })}>
-                  Use the sidebar's {money(sidebarMonthly)}
+                  Use the sidebar’s {money(sidebarMonthly)}
                 </button>
               )
             }
           >
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={contrib} format={(v) => money(v)} min={LIMITS.mcMonthly[0]} max={LIMITS.mcMonthly[1]} step={100} onChange={(v) => set({ monthly: v })} />}
           </Field>
-          <Field label="Inflation (%)" hint="Used to express every result in today's money." help={'\u22125 to 20'}>
+          <Field label="Inflation (%)" hint="Used to express every result in today’s money." help={'\u22125 to 20'}>
             {(id) => <NumInput id={id} className={`${inputCls} num`} value={inflation} min={LIMITS.mcInflation[0]} max={LIMITS.mcInflation[1]} step={0.25} onChange={(v) => set({ inflation: v })} />}
           </Field>
           <Field label="Goal">
@@ -196,7 +199,7 @@ export const MonteCarlo = memo(function MonteCarlo({
 
       {res && (
         <div className={`space-y-10 transition-opacity duration-150 ${job.pending ? 'opacity-60' : ''}`} aria-busy={job.pending}>
-          <FigureRow cols="lg:grid-cols-4" className="sm:grid-cols-2">
+          <FigureRow cols="xl:grid-cols-4">
             <Kpi
               label="Median outcome"
               value={money(res.percentiles.p50[last])}
@@ -207,7 +210,7 @@ export const MonteCarlo = memo(function MonteCarlo({
               }
             />
             <Kpi label="Bad case (5th percentile)" value={money(res.percentiles.p5[last])} sub="One path in 20 ends lower than this." />
-            <Kpi label={`Chance of reaching ${compactMoney(shownTarget)}`} value={pct(res.probTarget, 0)} sub="Measured in today's money." />
+            <Kpi label={`Chance of reaching ${compactMoney(shownTarget)}`} value={pct(res.probTarget, 0)} sub="Measured in today’s money." />
             {shownMonthly < 0 ? (
               <Kpi
                 label="Chance the money runs out"
@@ -222,22 +225,22 @@ export const MonteCarlo = memo(function MonteCarlo({
             ) : (
               <Kpi
                 label="Chance of a real loss"
-                hint="The share of paths that end below the total you put in, with both measured in today's money."
+                hint="The share of paths that end below the total you put in, with both measured in today’s money."
                 value={pct(res.probLoss, 0)}
-                sub={`The median path's worst drawdown is ${pct(res.worstDrawdownMedian, 0)}.`}
+                sub={`The median path’s worst drawdown is ${pct(res.worstDrawdownMedian, 0)}.`}
               />
             )}
           </FigureRow>
 
-          <Card flush title="Projected value in today's money">
+          <Card flush title="Projected value in today’s money">
             <div className="mb-2">
               <Legend
                 items={[
                   { color: S, label: 'Median path' },
                   { color: band50, label: 'Middle half of paths (25th to 75th)', kind: 'box' },
-                  { color: band90, label: '90% of paths (5th to 95th)', kind: 'box' },
+                  { color: band90, label: '90% of paths (5th to 95th)', kind: 'box', edge: bandEdge },
                   // with withdrawals the running total of money put in turns negative, which is not a useful reference line
-                  ...(shownMonthly >= 0 ? [{ color: C.ink2, label: `Money put in (today's ${currencySymbol()})`, dashed: true }] : []),
+                  ...(shownMonthly >= 0 ? [{ color: C.ink2, label: `Money put in (today’s ${currencySymbol()})`, dashed: true }] : []),
                 ]}
               />
             </div>
@@ -250,7 +253,7 @@ export const MonteCarlo = memo(function MonteCarlo({
                   backtest{res.adjustment ? ', re-centred and re-scaled as described above' : ''}, which it will not exactly do.
                 </>
               }
-              table={{ caption: "Simulated value percentiles in today's money", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}
+              table={{ caption: "Simulated value percentiles in today’s money", columns: ['Horizon', '5th', '25th', 'Median', '75th', '95th'], rows: tableRows }}
             >
               <ResponsiveContainer>
                 <ComposedChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -270,14 +273,14 @@ export const MonteCarlo = memo(function MonteCarlo({
                             { color: S, label: 'Median', value: money(p.p50) },
                             { label: '25th percentile', value: money(p.p25) },
                             { label: '5th percentile', value: money(p.p5) },
-                            ...(shownMonthly >= 0 ? [{ label: `Put in (today's ${currencySymbol()})`, value: money(p.inv) }] : []),
+                            ...(shownMonthly >= 0 ? [{ label: `Put in (today’s ${currencySymbol()})`, value: money(p.inv) }] : []),
                           ]}
                         />
                       );
                     }}
                   />
-                  <Area dataKey="band90" name="5th to 95th percentile" stroke="none" fill={S} fillOpacity={0.12} isAnimationActive={false} />
-                  <Area dataKey="band50" name="25th to 75th percentile" stroke="none" fill={S} fillOpacity={0.26} isAnimationActive={false} />
+                  <Area dataKey="band90" name="5th to 95th percentile" stroke={S} strokeOpacity={edge} strokeWidth={1} fill={S} fillOpacity={outer} isAnimationActive={false} />
+                  <Area dataKey="band50" name="25th to 75th percentile" stroke="none" fill={S} fillOpacity={inner} isAnimationActive={false} />
                   <Line dataKey="p50" name="Median" stroke={S} strokeWidth={2} dot={false} isAnimationActive={false} />
                   {shownMonthly >= 0 && <Line dataKey="inv" name="Money put in" stroke={C.ink2} strokeDasharray="4 3" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
                 </ComposedChart>
@@ -291,10 +294,10 @@ export const MonteCarlo = memo(function MonteCarlo({
           <>
             {res?.adjustment && (
               <>
-                For this portfolio the simulation grows at {pct(Math.expm1(res.adjustment.drift))} a year on average before inflation, instead of the backtest's{' '}
+                For this portfolio the simulation grows at {pct(Math.expm1(res.adjustment.drift))} a year on average before inflation, instead of the backtest’s{' '}
                 {pct(Math.expm1(res.adjustment.historicalDrift))}
                 {Math.abs(res.adjustment.scale - 1) >= 0.02
-                  ? `, and spreads outcomes ${pct(Math.abs(res.adjustment.scale - 1), 0)} ${res.adjustment.scale > 1 ? 'wider' : 'narrower'} because today's volatility is ${res.adjustment.scale > 1 ? 'above' : 'below'} its long-run level`
+                  ? `, and spreads outcomes ${pct(Math.abs(res.adjustment.scale - 1), 0)} ${res.adjustment.scale > 1 ? 'wider' : 'narrower'} because today’s volatility is ${res.adjustment.scale > 1 ? 'above' : 'below'} its long-run level`
                   : ''}
                 .{' '}
               </>

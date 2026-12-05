@@ -82,9 +82,9 @@ function usHolidays(y: number): Map<string, string> {
   const h = new Map<string, string>();
   // New Year's Day on a Saturday is not moved to the Friday before (NYSE rule 7.2).
   const ny = weekday(y, 1, 1);
-  if (ny !== 6) h.set(ny === 0 ? isoDate(y, 1, 2) : isoDate(y, 1, 1), "New Year's Day");
+  if (ny !== 6) h.set(ny === 0 ? isoDate(y, 1, 2) : isoDate(y, 1, 1), "New Year’s Day");
   h.set(nthWeekday(y, 1, 1, 3), 'Martin Luther King Jr. Day');
-  h.set(nthWeekday(y, 2, 1, 3), "Washington's Birthday");
+  h.set(nthWeekday(y, 2, 1, 3), "Washington’s Birthday");
   h.set(easterShift(y, -2), 'Good Friday');
   h.set(lastWeekday(y, 5, 1), 'Memorial Day');
   const observed = (m: number, d: number) => {
@@ -117,7 +117,7 @@ function usEarlyCloses(y: number) {
 /** Fixed-date holidays shared by most European exchanges, plus Good Friday and Easter Monday. */
 function european(y: number, extra: [number, number, string][] = []): Map<string, string> {
   const h = new Map<string, string>();
-  h.set(isoDate(y, 1, 1), "New Year's Day");
+  h.set(isoDate(y, 1, 1), "New Year’s Day");
   h.set(easterShift(y, -2), 'Good Friday');
   h.set(easterShift(y, 1), 'Easter Monday');
   for (const [m, d, name] of extra) h.set(isoDate(y, m, d), name);
@@ -129,7 +129,7 @@ function european(y: number, extra: [number, number, string][] = []): Map<string
 function lseHolidays(y: number): Map<string, string> {
   const h = new Map<string, string>();
   const ny = weekday(y, 1, 1);
-  h.set(ny === 6 ? isoDate(y, 1, 3) : ny === 0 ? isoDate(y, 1, 2) : isoDate(y, 1, 1), "New Year's Day");
+  h.set(ny === 6 ? isoDate(y, 1, 3) : ny === 0 ? isoDate(y, 1, 2) : isoDate(y, 1, 1), "New Year’s Day");
   h.set(easterShift(y, -2), 'Good Friday');
   h.set(easterShift(y, 1), 'Easter Monday');
   h.set(nthWeekday(y, 5, 1, 1), 'Early May bank holiday');
@@ -150,7 +150,7 @@ function christmasEveEarly(close: string) {
   return (y: number) => {
     const e = new Map<string, { close: string; name: string }>();
     if (weekdayOnly(y, 12, 24)) e.set(isoDate(y, 12, 24), { close, name: 'Christmas Eve' });
-    if (weekdayOnly(y, 12, 31)) e.set(isoDate(y, 12, 31), { close, name: "New Year's Eve" });
+    if (weekdayOnly(y, 12, 31)) e.set(isoDate(y, 12, 31), { close, name: "New Year’s Eve" });
     return e;
   };
 }
@@ -172,16 +172,16 @@ const whitMonday = (y: number): [number, number, string] => {
 export function jpxHolidays(y: number): Map<string, string> {
   const nat = new Map<string, string>();
   const add = (iso: string, name: string) => nat.set(iso, name);
-  add(isoDate(y, 1, 1), "New Year's Day");
+  add(isoDate(y, 1, 1), "New Year’s Day");
   add(nthWeekday(y, 1, 1, 2), 'Coming of Age Day');
   add(isoDate(y, 2, 11), 'National Foundation Day');
-  add(isoDate(y, 2, 23), "Emperor's Birthday");
+  add(isoDate(y, 2, 23), "Emperor’s Birthday");
   const k = y - 1980;
   add(isoDate(y, 3, Math.floor(20.8431 + 0.242194 * k - Math.floor(k / 4))), 'Vernal Equinox Day');
   add(isoDate(y, 4, 29), 'Showa Day');
   add(isoDate(y, 5, 3), 'Constitution Memorial Day');
   add(isoDate(y, 5, 4), 'Greenery Day');
-  add(isoDate(y, 5, 5), "Children's Day");
+  add(isoDate(y, 5, 5), "Children’s Day");
   add(nthWeekday(y, 7, 1, 3), 'Marine Day');
   add(isoDate(y, 8, 11), 'Mountain Day');
   add(nthWeekday(y, 9, 1, 3), 'Respect for the Aged Day');
@@ -220,7 +220,7 @@ export const MARKETS: Record<MarketId, MarketDef> = {
     name: 'Frankfurt (Xetra)',
     tz: 'Europe/Berlin',
     sessions: [EU],
-    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, 'Boxing Day'], [12, 31, "New Year's Eve"]]),
+    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, 'Boxing Day'], [12, 31, "New Year’s Eve"]]),
   },
   LSE: { id: 'LSE', name: 'London Stock Exchange', tz: 'Europe/London', sessions: [{ open: '08:00', close: '16:30' }], holidays: lseHolidays, earlyCloses: christmasEveEarly('12:30') },
   EURONEXT: {
@@ -236,7 +236,7 @@ export const MARKETS: Record<MarketId, MarketDef> = {
     name: 'Milan (Euronext Milan)',
     tz: 'Europe/Rome',
     sessions: [EU],
-    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [8, 15, 'Assumption Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen's Day"], [12, 31, "New Year's Eve"]]),
+    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [8, 15, 'Assumption Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen’s Day"], [12, 31, "New Year’s Eve"]]),
   },
   SIX: {
     id: 'SIX',
@@ -244,14 +244,14 @@ export const MARKETS: Record<MarketId, MarketDef> = {
     tz: 'Europe/Zurich',
     sessions: [EU],
     holidays: (y) =>
-      european(y, [[1, 2, "Berchtold's Day"], ascension(y), whitMonday(y), [5, 1, 'Labour Day'], [8, 1, 'Swiss National Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen's Day"], [12, 31, "New Year's Eve"]]),
+      european(y, [[1, 2, "Berchtold’s Day"], ascension(y), whitMonday(y), [5, 1, 'Labour Day'], [8, 1, 'Swiss National Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen’s Day"], [12, 31, "New Year’s Eve"]]),
   },
   BME: {
     id: 'BME',
     name: 'Madrid (BME)',
     tz: 'Europe/Madrid',
     sessions: [EU],
-    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen's Day"]]),
+    holidays: (y) => european(y, [[5, 1, 'Labour Day'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen’s Day"]]),
     earlyCloses: christmasEveEarly('14:00'),
   },
   STO: {
@@ -260,7 +260,7 @@ export const MARKETS: Record<MarketId, MarketDef> = {
     tz: 'Europe/Stockholm',
     sessions: [EU],
     holidays: (y) =>
-      european(y, [[1, 6, 'Epiphany'], [5, 1, 'May Day'], ascension(y), [6, 6, 'National Day'], midsummerEve(y), [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, 'Boxing Day'], [12, 31, "New Year's Eve"]]),
+      european(y, [[1, 6, 'Epiphany'], [5, 1, 'May Day'], ascension(y), [6, 6, 'National Day'], midsummerEve(y), [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, 'Boxing Day'], [12, 31, "New Year’s Eve"]]),
   },
   HEL: {
     id: 'HEL',
@@ -268,7 +268,7 @@ export const MARKETS: Record<MarketId, MarketDef> = {
     tz: 'Europe/Helsinki',
     sessions: [{ open: '10:00', close: '18:30' }],
     holidays: (y) =>
-      european(y, [[1, 6, 'Epiphany'], [5, 1, 'May Day'], ascension(y), midsummerEve(y), [12, 6, 'Independence Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen's Day"], [12, 31, "New Year's Eve"]]),
+      european(y, [[1, 6, 'Epiphany'], [5, 1, 'May Day'], ascension(y), midsummerEve(y), [12, 6, 'Independence Day'], [12, 24, 'Christmas Eve'], [12, 25, 'Christmas Day'], [12, 26, "St Stephen’s Day"], [12, 31, "New Year’s Eve"]]),
   },
   JPX: {
     id: 'JPX',

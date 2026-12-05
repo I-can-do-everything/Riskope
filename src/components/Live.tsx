@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Pause, Play, RefreshCw } from 'lucide-react';
-import { ANNOUNCE_MS, delayLabel, delayMinutes, fxPair, livePortfolio, statusOf, type Quote } from '../core/live';
+import { ANNOUNCE_MS, delayLabel, delayMinutes, fxPair, livePortfolio, missingPriceNotice, statusOf, type Quote } from '../core/live';
 import { majorCurrency } from '../core/fx';
 import { MARKETS, type MarketStatus } from '../core/markets';
 import { useLiveFeed } from '../lib/live';
@@ -109,6 +109,9 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
   const usesFinnhub = Object.values(quotes).some((q) => q.source === 'finnhub');
   const ready = port.rows.length > 0;
   const firstLoad = !ready && symbols.some((s) => !feed.errors[s]);
+  // Every holding has failed, so the figures and the chart have nothing to wait for.
+  const noPrices = !ready && !firstLoad;
+  const missingNotice = missingPriceNotice(port.missing, feed.errors, noPrices);
 
   // Polite, throttled read-outs: at most one summary every five minutes, never while paused.
   const summary = `Portfolio ${money(port.value)}, ${port.pnl >= 0 ? 'up' : 'down'} ${money(Math.abs(port.pnl))} or ${signedPct(port.pnlPct, 2)} since the previous close. ${delayLabel(delay)}.`;
@@ -166,7 +169,7 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
           </div>
         </div>
 
-        <FigureRow className="mt-6" cols="lg:grid-cols-4">
+        <FigureRow className="mt-6" cols="xl:grid-cols-4">
           {ready ? (
             <>
               <Kpi label="Value now" value={money(port.value)} sub={<>from {money(port.valueStart)} at the previous close</>} />
@@ -179,6 +182,11 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
                   </>
                 }
               />
+            </>
+          ) : noPrices ? (
+            <>
+              <Kpi label="Value now" value="—" sub="No holding has a live price" />
+              <Kpi label="Latest session" value="—" sub="Shown once a price arrives" />
             </>
           ) : (
             [0, 1].map((i) => (
@@ -198,7 +206,7 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
             label="Prices"
             value={delay == null ? 'Last close' : `${Math.max(1, Math.round(delay))} min old`}
             sub={usesFinnhub && delay != null && delay < 1.5 ? 'Real-time quotes from Finnhub, cached for up to a minute' : delayLabel(delay)}
-            hint="Measured from the time stamps of the prices themselves. Yahoo Finance delays quotes from many exchanges, often by 15 to 20 minutes outside the US, and each answer may sit in the site's cache for up to a minute so that many visitors share one request."
+            hint="Measured from the time stamps of the prices themselves. Yahoo Finance delays quotes from many exchanges, often by 15 to 20 minutes outside the US, and each answer may sit in the site’s cache for up to a minute so that many visitors share one request."
           />
         </FigureRow>
 
@@ -221,13 +229,9 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
           the portfolio.
         </Notice>
       )}
-      {port.missing.length > 0 && Object.keys(feed.errors).some((s) => port.missing.includes(s)) && (
-        <Notice tone="warn" title="Some holdings have no live price">
-          {port.missing
-            .filter((s) => feed.errors[s])
-            .map((s) => `${s}: ${feed.errors[s]}`)
-            .join(' ')}{' '}
-          The value above leaves {port.missing.length === 1 ? 'it' : 'them'} out and scales the rest up to the full amount.
+      {missingNotice && (
+        <Notice tone="warn" title={missingNotice.title}>
+          {missingNotice.text}
         </Notice>
       )}
       {port.rows.some((r) => r.fxMissing) && (
@@ -237,9 +241,11 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
         </Notice>
       )}
 
-      <Card title={openCount ? 'Portfolio value today' : 'Portfolio value in the latest session'} subtitle={ready ? `Since each market's previous close, in ${base}. Times are shown in your time zone.` : undefined}>
+      <Card title={openCount ? 'Portfolio value today' : 'Portfolio value in the latest session'} subtitle={ready ? `Since each market’s previous close, in ${base}. Times are shown in your time zone.` : undefined}>
         {firstLoad ? (
           <Skeleton className="h-56 w-full" />
+        ) : noPrices ? (
+          <p className="text-sm text-ink-2">The chart appears once at least one holding has a live price.</p>
         ) : chartData.length < 2 ? (
           <p className="text-sm text-ink-2">There are no intraday prices yet for this session. Funds that price once a day only show their latest close.</p>
         ) : (
@@ -343,7 +349,7 @@ export function Live({ holdings, uploads, base, amount, onAnnounce }: { holdings
                       </>
                     ) : (
                       <td colSpan={6} className="py-2 text-xs text-ink-2">
-                        {feed.errors[s] ?? (holdings.find((h) => h.symbol === s)?.weight ? 'Loading…' : 'Weight 0%, shown for reference once loaded.')}
+                        {feed.errors[s] ? 'No live price' : holdings.find((h) => h.symbol === s)?.weight ? 'Loading…' : 'Weight 0%, shown for reference once loaded.'}
                       </td>
                     )}
                   </tr>

@@ -218,7 +218,7 @@ export function describeCoverage(series: PriceSeries[], info: Record<string, Ser
     issues.push({
       level: 'info',
       title: `Converted into ${to}`,
-      text: `${list(converted.map((a) => `${a.symbol} (${a.currency})`))} ${converted.length === 1 ? 'is' : 'are'} converted into ${to} with Yahoo Finance's daily exchange rate, so the returns include currency moves, as they would for an investor who spends ${to}.`,
+      text: `${list(converted.map((a) => `${a.symbol} (${a.currency})`))} ${converted.length === 1 ? 'is' : 'are'} converted into ${to} with Yahoo Finance’s daily exchange rate, so the returns include currency moves, as they would for an investor who spends ${to}.`,
       symbols: [],
     });
   }
@@ -236,7 +236,7 @@ export function describeCoverage(series: PriceSeries[], info: Record<string, Ser
       level: 'info',
       title: `${all.length} bad exchange-rate ${all.length === 1 ? 'fixing was' : 'fixings were'} left out`,
       text:
-        `Yahoo Finance's daily ${codes.length ? list(codes) : ''} rate against the dollar has ${all.length === 1 ? 'a day' : `${all.length} days`} in this period that ${all.length === 1 ? 'jumps' : 'jump'} and ${all.length === 1 ? 'returns' : 'return'} the next day, which the currency did not do; the largest is ${pctMove} on ${dayToISO(worst.day)}. ` +
+        `Yahoo Finance’s daily ${codes.length ? list(codes) : ''} rate against the dollar has ${all.length === 1 ? 'a day' : `${all.length} days`} in this period that ${all.length === 1 ? 'jumps' : 'jump'} and ${all.length === 1 ? 'returns' : 'return'} the next day, which the currency did not do; the largest is ${pctMove} on ${dayToISO(worst.day)}. ` +
         `Riskope ignores ${all.length === 1 ? 'that fixing' : 'those fixings'} and prices ${all.length === 1 ? 'the day' : 'those days'} with the previous rate, so ${all.length === 1 ? 'it does not turn into an extreme day' : 'they do not turn into extreme days'} in your results.`,
       symbols: [],
     });

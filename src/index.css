@@ -226,13 +226,13 @@
     text-size-adjust: 100%;
     background: var(--paper);
   }
-  /* The app header (3.5rem, plus the mobile tab row) and the undo toast stay on screen,
+  /* The app header (3.5rem, plus the tab row below 1280px) and the undo toast stay on screen,
      so scroll padding keeps a focused control clear of them (WCAG 2.4.11). */
   html.app-page {
     scroll-padding-top: calc(3.5rem + 8px);
     scroll-padding-bottom: 5rem;
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 1279px) {
     html.app-page {
       scroll-padding-top: calc(6.5rem + 8px);
     }
@@ -496,6 +496,9 @@
     width: 10px;
     height: 10px;
     border-radius: 2px;
+  }
+  .key.key-edge::before {
+    box-shadow: inset 0 0 0 1px var(--e);
   }
   .key.key-dash::before {
     background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px);

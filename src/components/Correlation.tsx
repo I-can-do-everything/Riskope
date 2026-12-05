@@ -116,7 +116,7 @@ export const Correlation = memo(function Correlation({ a }: { a: Analysis }) {
               ))}
             </div>
             <figcaption className="mt-2 max-w-[40rem] text-xs text-ink-2">
-              Blue pairs offset each other and ochre pairs rise and fall together, more strongly the deeper the shade. Grey pairs, between −0.1 and +0.1, are close to unrelated.
+              Blue pairs offset each other and ochre pairs rise and fall together, more strongly the further the colour is from grey. Grey pairs, between −0.1 and +0.1, are close to unrelated.
             </figcaption>
           </figure>
           {hi && lo && (

@@ -189,7 +189,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
               </li>
             ))}
           </ul>
-          <p className="mt-2 max-w-[40rem] text-xs text-ink-3">This rolls today's regime probabilities forward 21 trading days with the fitted transition matrix. It is a base rate, not a prediction.</p>
+          <p className="mt-2 max-w-[40rem] text-xs text-ink-3">This rolls today’s regime probabilities forward 21 trading days with the fitted transition matrix. It is a base rate, not a prediction.</p>
         </section>
       </div>
 
@@ -306,7 +306,7 @@ export const Regimes = memo(function Regimes({ a, settings, onChange }: { a: Ana
             holder earned.
           </p>
         </Card>
-        <Card title="Transition matrix" subtitle="The chance that tomorrow's regime (columns) follows today's (rows). The diagonal is the chance of staying put.">
+        <Card title="Transition matrix" subtitle="The chance that tomorrow’s regime (columns) follows today’s (rows). The diagonal is the chance of staying put.">
           <ScrollX label="Transition matrix">
             <table className="w-full text-xs">
               <caption className="sr-only">Daily regime transition probabilities; rows are today, columns are tomorrow</caption>

@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, usePlotArea, useXAxisScale, useYAxisScale } from 'recharts';
+import { dotBox, niceRangeTicks, placeLabel, type Box } from '../lib/chartLayout';
 import type { AnalysisView as Analysis } from '../lib/analysis';
 import type { DendroNode } from '../core/hrp';
 import { dayToISO } from '../core/series';
@@ -48,6 +49,11 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
   const assets = a.assetStats.map((s, i) => ({ x: Math.sqrt(a.cov[i][i]), y: a.mu[i], label: s.symbol, tag: labelled.has(s.symbol) ? s.symbol : '' }));
   const wide = a.symbols.length > WIDE_TABLE;
   const strategies = a.strategies.map((s) => ({ x: s.exAnte.vol, y: s.exAnte.ret, label: s.name, key: s.key }));
+  const yTicks = useMemo(() => {
+    const ys = [...frontier, ...assets, ...strategies].map((p) => p.y);
+    return niceRangeTicks(Math.min(...ys), Math.max(...ys), 5);
+  }, [a]);
+  const yStep = yTicks.length > 1 ? yTicks[1] - yTicks[0] : 0.01;
   const bestSharpe = Math.max(...a.strategies.map((x) => x.metrics.sharpe));
   const minVar = a.strategies.find((s) => s.key === 'minvar');
 
@@ -152,7 +158,18 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
                   domain={[0, 'auto']}
                   label={{ value: 'Volatility per year', position: 'insideBottom', offset: -12, fill: C.ink3, fontSize: 12, className: 'axis-title' }}
                 />
-                <YAxis type="number" dataKey="y" name="Return" tickFormatter={(v) => pct(v, 0)} width={48} axisLine={false} tickLine={false} />
+                <YAxis
+                  type="number"
+                  dataKey="y"
+                  name="Return"
+                  tickFormatter={(v) => pct(v, yStep < 0.01 ? 1 : 0)}
+                  domain={[yTicks[0], yTicks[yTicks.length - 1]]}
+                  ticks={yTicks}
+                  interval={0}
+                  width={48}
+                  axisLine={false}
+                  tickLine={false}
+                />
                 <ZAxis range={[64, 64]} />
                 <Tooltip
                   cursor={{ strokeDasharray: '3 3' }}
@@ -180,22 +197,15 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
                   shape={(props: any) => {
                     const isCur = props.payload.key === 'current';
                     const isSel = props.payload.key === selected;
-                    // The two labelled dots take opposite sides, so their labels never sit on each other or on the dots between them.
-                    const curY = strategies.find((p) => p.key === 'current')?.y ?? 0;
-                    const below = isCur ? props.payload.y < (strategies.find((p) => p.key === selected)?.y ?? -Infinity) : props.payload.y <= curY;
                     return (
                       <g className="cursor-pointer" onClick={() => setSelected(props.payload.key)}>
                         <circle cx={props.cx} cy={props.cy} r={12} fill="transparent" />
                         <circle cx={props.cx} cy={props.cy} r={isSel || isCur ? 6 : 4.5} fill={isCur ? YOURS : STRAT} stroke={C.surface} strokeWidth={2} />
-                        {(isSel || isCur) && (
-                          <text x={props.cx + 10} y={below ? props.cy + 19 : props.cy - 9} fill={C.ink} fontSize={13} fontWeight={500} fontFamily="IBM Plex Sans, sans-serif" stroke={C.surface} strokeWidth={3} paintOrder="stroke">
-                            {props.payload.label}
-                          </text>
-                        )}
                       </g>
                     );
                   }}
                 />
+                <FrontierLabels frontier={frontier} assets={assets} strategies={strategies} selected={selected} C={C} />
               </ScatterChart>
             </ResponsiveContainer>
           </ChartFigure>
@@ -334,6 +344,79 @@ export const Optimize = memo(function Optimize({ a, onApply }: { a: Analysis; on
     </div>
   );
 });
+
+/**
+ * Direct labels for your portfolio and the selected strategy. Each goes on the first side of
+ * its dot that clears the other dots, the asset labels, the frontier and the label placed
+ * before it, so the two never cover a ticker even when the dots crowd together on a phone.
+ */
+function FrontierLabels({
+  frontier,
+  assets,
+  strategies,
+  selected,
+  C,
+}: {
+  frontier: { x: number; y: number }[];
+  assets: { x: number; y: number; tag: string }[];
+  strategies: { x: number; y: number; label: string; key: string }[];
+  selected: string;
+  C: ChartPalette;
+}) {
+  const xs = useXAxisScale();
+  const ys = useYAxisScale();
+  const area = usePlotArea();
+  if (!xs || !ys || !area) return null;
+  const at = (p: { x: number; y: number }) => [xs(p.x) ?? NaN, ys(p.y) ?? NaN] as const;
+  const obstacles: Box[] = [];
+  for (const p of frontier) {
+    const [cx, cy] = at(p);
+    obstacles.push(dotBox(cx, cy, 2));
+  }
+  for (const p of assets) {
+    const [cx, cy] = at(p);
+    obstacles.push(dotBox(cx, cy, 5));
+    // Recharts puts the ticker 5px right of the dot's edge, centred on it, in 12px mono
+    if (p.tag) obstacles.push({ x: cx + 9, y: cy - 8, w: p.tag.length * 7.3 + 2, h: 16 });
+  }
+  for (const p of strategies) {
+    const [cx, cy] = at(p);
+    obstacles.push(dotBox(cx, cy, 6));
+  }
+  const cur = strategies.find((p) => p.key === 'current');
+  const sel = strategies.find((p) => p.key === selected && p.key !== 'current');
+  const bounds = { x: area.x, y: area.y, w: area.width + 20, h: area.height };
+  const labels = [cur, sel].filter((p): p is NonNullable<typeof p> => !!p && Number.isFinite(at(p)[0]));
+  return (
+    <g pointerEvents="none">
+      {labels.map((p) => {
+        const [cx, cy] = at(p);
+        // your portfolio prefers the side away from the selected strategy, and the strategy the other side
+        const other = p === cur ? sel : cur;
+        const prefer = other && (p === cur ? p.y < other.y : p.y <= other.y) ? 'below' : 'above';
+        const spot = placeLabel(cx, cy, p.label.length * 7.2 + 4, obstacles, bounds, prefer);
+        obstacles.push(spot.box);
+        return (
+          <text
+            key={p.key}
+            x={spot.x}
+            y={spot.y}
+            textAnchor={spot.anchor}
+            fill={C.ink}
+            fontSize={13}
+            fontWeight={500}
+            fontFamily="IBM Plex Sans, sans-serif"
+            stroke={C.surface}
+            strokeWidth={3}
+            paintOrder="stroke"
+          >
+            {p.label}
+          </text>
+        );
+      })}
+    </g>
+  );
+}
 
 function Dendrogram({ tree, symbols, weights, C }: { tree: DendroNode; symbols: string[]; weights: number[]; C: ChartPalette }) {
   const n = symbols.length;
